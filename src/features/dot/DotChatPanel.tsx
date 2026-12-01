@@ -136,7 +136,6 @@ export function DotChatPanel() {
               </button>
             )}
         </form>
-        <footer className="dot-chat-footer">点点用你在 Chrome 里登录的小红书账号回答，看不到你的收藏和点赞；请像平时一样适度提问</footer>
       </div>
     </div>
   )

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readDotHistory, serializeDotHistory } from './dotHistory'
+import { dotConversationMarkdown, readDotHistory, serializeDotHistory, type DotTurn } from './dotHistory'
 
 const NOTE = { noteId: '69bbe9d8000000001a02e786', title: '黄金', author: '某人', noteType: 'video', url: 'https://www.xiaohongshu.com/explore/69bbe9d8000000001a02e786', quote: '摘录' }
 
@@ -45,5 +45,37 @@ describe('readDotHistory', () => {
     const file = serializeDotHistory([{ ...conversation, turns: [{ ...conversation.turns[0], runId: 'dot-chat:x', busyRetries: 2 }] }])
     expect(JSON.stringify(file)).not.toMatch(/runId|busyRetries/)
     expect(readDotHistory(file)).toEqual([conversation])
+  })
+})
+
+describe('dotConversationMarkdown', () => {
+  const turn = (patch: Partial<DotTurn>): DotTurn => ({
+    id: 't', question: '', answer: '', steps: [], references: [], sourceTotal: '', followUps: [],
+    state: 'done', startedAt: 0, runId: '', busyRetries: 0, ...patch,
+  })
+
+  it('每问一节:问题、整理过的回答、引用的笔记;没答出来的只留问题', () => {
+    const markdown = dotConversationMarkdown({
+      id: 'c', remoteId: null, title: '黄金', createdAt: 0, updatedAt: 0,
+      turns: [
+        turn({
+          question: '黄金  为什么跌',
+          answer: '因为降息预期变了<div class="ai-msg-image-item"><img data-noteId="69bbe9d8000000001a02e786" data-sourceNickname="某人" /></div>',
+          references: [{ ...NOTE, noteType: 'video', title: '黄金[速评]' }, { ...NOTE, author: '', noteType: 'normal' }],
+        }),
+        turn({ question: '还会跌吗', state: 'error' }),
+      ],
+    })
+    expect(markdown).toBe([
+      '## 黄金 为什么跌',
+      '因为降息预期变了',
+      '[配图 · 某人](https://www.xiaohongshu.com/explore/69bbe9d8000000001a02e786)',
+      [
+        '引用的笔记：',
+        '- [黄金\\[速评\\]](https://www.xiaohongshu.com/explore/69bbe9d8000000001a02e786) · 某人',
+        '- [黄金](https://www.xiaohongshu.com/explore/69bbe9d8000000001a02e786)',
+      ].join('\n'),
+      '## 还会跌吗',
+    ].join('\n\n'))
   })
 })

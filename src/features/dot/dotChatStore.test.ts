@@ -230,6 +230,37 @@ describe('useDotChat', () => {
     expect(selectLiveConversationId(state())).toBeNull()
   })
 
+  it('改名:去掉多余空白,空白不改,不动排序', () => {
+    const { host, started } = fakeHost()
+    state().bindHost(host)
+    state().ask('周末去哪')
+    state().handleDone(done(started[0].runId, 'success'))
+    const id = state().activeId!
+    const before = selectActiveConversation(state())!
+    state().renameConversation(id, '  肇庆   周末 ')
+    expect(selectActiveConversation(state())).toMatchObject({ title: '肇庆 周末', updatedAt: before.updatedAt })
+    state().renameConversation(id, '   ')
+    expect(selectActiveConversation(state())?.title).toBe('肇庆 周末')
+  })
+
+  it('删除:删掉正在看的对话回到新对话;点点正在回答的那个不删', () => {
+    const { host, started } = fakeHost()
+    state().bindHost(host)
+    state().ask('旧问题')
+    state().handleDone(done(started[0].runId, 'success'))
+    const older = state().activeId!
+    state().newConversation()
+    state().ask('新问题')
+    const newer = state().activeId!
+
+    state().deleteConversation(newer)
+    expect(state().conversations.map((item) => item.id)).toEqual([older, newer])
+    state().openConversation(older)
+    state().deleteConversation(older)
+    expect(state().conversations.map((item) => item.id)).toEqual([newer])
+    expect(state().activeId).toBeNull()
+  })
+
   it('记下提问、第一段正文、答完的时刻,以及点点给的「接着问」', () => {
     vi.useFakeTimers()
     vi.setSystemTime(1_000)

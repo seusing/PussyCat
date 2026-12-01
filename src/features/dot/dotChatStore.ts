@@ -27,6 +27,10 @@ type DotChatState = {
   regenerate: () => void
   newConversation: () => void
   openConversation: (id: string) => void
+  /** 改对话的名字;空白不改。不动排序 */
+  renameConversation: (id: string, title: string) => void
+  /** 删掉一个对话;点点正在回答的那个不删 */
+  deleteConversation: (id: string) => void
   retryHistory: () => void
   handleOutput: (event: OutputEvent) => void
   handleDone: (event: DoneEvent) => void
@@ -173,6 +177,24 @@ export const useDotChat = create<DotChatState>((set, get) => {
 
     openConversation: (id) => {
       if (get().conversations.some((conversation) => conversation.id === id)) set({ activeId: id })
+    },
+
+    renameConversation: (id, title) => {
+      const next = conversationTitle(title)
+      if (!next) return
+      set((state) => ({
+        conversations: state.conversations.map((conversation) => (conversation.id === id && conversation.title !== next
+          ? { ...conversation, title: next }
+          : conversation)),
+      }))
+    },
+
+    deleteConversation: (id) => {
+      if (selectLiveConversationId(get()) === id) return
+      set((state) => ({
+        conversations: state.conversations.filter((conversation) => conversation.id !== id),
+        activeId: state.activeId === id ? null : state.activeId,
+      }))
     },
 
     retryHistory: () => {

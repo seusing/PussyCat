@@ -1,6 +1,6 @@
-import { useState } from 'react'
-import { ChevronDown, Clapperboard, ExternalLink } from 'lucide-react'
+import { Clapperboard, ExternalLink } from 'lucide-react'
 import { useAppStore } from '../../store/appStore'
+import { DotCarousel } from './DotCarousel'
 import { DOT_CHAT_COMMAND, type DotReference } from './dotProtocol'
 
 // 作者头像:取昵称第一个字,底色按昵称固定挑一个(笔记封面图被应用的 CSP 挡着,不远程加载)
@@ -25,39 +25,35 @@ export function DotAvatar({ name, size = 16 }: { name: string; size?: number }) 
   )
 }
 
-/** 引用的一篇笔记:一行标题,点开看引用原文和操作。 */
-function DotReferenceRow({ item }: { item: DotReference }) {
-  const [open, setOpen] = useState(false)
+/** 引用的一篇笔记:作者、类型、标题、引用的原文和操作。 */
+function DotReferenceCard({ item }: { item: DotReference }) {
   const setVkHandoff = useAppStore((state) => state.setVkHandoff)
   return (
-    <li className={`dot-ref${open ? ' is-open' : ''}`} data-testid={`dot-ref-${item.noteId}`}>
-      <button type="button" className="dot-ref-head" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <DotAvatar name={item.author} />
-        <span className="dot-ref-title">{item.title || '无标题笔记'}</span>
+    <article className="dot-insight-card dot-ref-card" data-testid={`dot-ref-${item.noteId}`}>
+      <div className="dot-insight-card-head">
+        <span className="dot-ref-byline">
+          <DotAvatar name={item.author || item.title} />
+          {item.author && <span className="dot-ref-author">{item.author}</span>}
+        </span>
         {item.noteType && <span className="dot-ref-type">{item.noteType === 'video' ? '视频' : '图文'}</span>}
-        {item.author && <span className="dot-ref-author">{item.author}</span>}
-        <ChevronDown size={13} className="dot-ref-chevron" aria-hidden="true" />
-      </button>
-      {open && (
-        <div className="dot-ref-body">
-          {item.quote && <p className="dot-ref-quote">{item.quote}</p>}
-          <div className="dot-ref-actions">
-            <a href={item.url} target="_blank" rel="noopener noreferrer">
-              <ExternalLink size={13} aria-hidden="true" />打开原文
-            </a>
-            {item.noteType === 'video' && (
-              <button
-                type="button"
-                data-testid={`dot-ref-send-${item.noteId}`}
-                onClick={() => setVkHandoff({ url: item.url, commandKey: DOT_CHAT_COMMAND, collectedAt: Date.now() })}
-              >
-                <Clapperboard size={13} aria-hidden="true" />送去视频解析
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-    </li>
+      </div>
+      <h4 className="dot-ref-title">{item.title || '无标题笔记'}</h4>
+      {item.quote && <p className="dot-ref-quote">{item.quote}</p>}
+      <div className="dot-ref-actions">
+        <a href={item.url} target="_blank" rel="noopener noreferrer">
+          <ExternalLink size={13} aria-hidden="true" />打开原文
+        </a>
+        {item.noteType === 'video' && (
+          <button
+            type="button"
+            data-testid={`dot-ref-send-${item.noteId}`}
+            onClick={() => setVkHandoff({ url: item.url, commandKey: DOT_CHAT_COMMAND, collectedAt: Date.now() })}
+          >
+            <Clapperboard size={13} aria-hidden="true" />送去视频解析
+          </button>
+        )}
+      </div>
+    </article>
   )
 }
 
@@ -74,14 +70,17 @@ export function DotSourcesToggle({ references, open, onToggle }: { references: D
   )
 }
 
-export function DotSourcesList({ references, open }: { references: DotReference[]; open: boolean }) {
+export function DotSourceCards({ references, open }: { references: DotReference[]; open: boolean }) {
   return (
     // 收起时用 visibility 藏住(CSS 里等收起动画放完再藏),里面的按钮不会被 Tab 到
     <div className="dot-sources" data-open={open} aria-hidden={!open}>
       <div className="dot-sources-inner">
-        <ul aria-label="引用的笔记">
-          {references.map((item) => <DotReferenceRow key={item.noteId} item={item} />)}
-        </ul>
+        <DotCarousel
+          label="引用的笔记"
+          testId="dot-sources-cards"
+          count={references.length}
+          renderPage={(index) => <DotReferenceCard item={references[index]} />}
+        />
       </div>
     </div>
   )

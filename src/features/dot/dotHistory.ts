@@ -1,6 +1,7 @@
 // 点点对话记录:存在宿主上的文件里(server/dot-history-store.mjs),整份读写。
 // 这里是存档格式、读回时的整理,以及跟宿主说话的客户端;什么时候存由 dotChatStore 决定。
 import { HostRequestError } from '../../host/errors'
+import { prepareDotMarkdown } from './dotAnswerText'
 import { parseDotReference, parseFollowUps, type DotReference } from './dotProtocol'
 
 export type DotTurnState = 'waiting' | 'streaming' | 'done' | 'stopped' | 'error'
@@ -61,6 +62,23 @@ export function serializeDotHistory(conversations: DotConversation[]): DotHistor
       turns: turns.map(({ runId: _runId, busyRetries: _busyRetries, ...turn }) => turn),
     })),
   }
+}
+
+const linkText = (text: string) => text.replace(/[[\]]/g, (char) => `\\${char}`)
+
+/** 一个对话整理成 Markdown(存入灵感库用):每问一节,下面是回答和引用的笔记。 */
+export function dotConversationMarkdown(conversation: DotConversation): string {
+  return conversation.turns.map((turn) => {
+    const parts = [`## ${conversationTitle(turn.question)}`]
+    const answer = prepareDotMarkdown(turn.answer).trim()
+    if (answer) parts.push(answer)
+    if (turn.references.length > 0) {
+      parts.push(['引用的笔记：', ...turn.references.map((item) => (
+        `- [${linkText(item.title || '无标题笔记')}](${item.url})${item.author ? ` · ${item.author}` : ''}`
+      ))].join('\n'))
+    }
+    return parts.join('\n\n')
+  }).join('\n\n')
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)

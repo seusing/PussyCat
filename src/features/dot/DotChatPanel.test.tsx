@@ -1,8 +1,9 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HostBridge, RunRequest } from '../../host/types'
 import { useAppStore } from '../../store/appStore'
+import { loadInspirationLibrary, resetInspirationLibraryForTests } from '../inspiration/inspirationLibrary'
 import { DotChatPanel } from './DotChatPanel'
 import { resetDotHistoryForTests, useDotChat } from './dotChatStore'
 import { nextReveal } from './useTypewriter'
@@ -112,7 +113,7 @@ describe('DotChatPanel', () => {
     expect(started[1].commandKey).toBe('xiaohongshu-dot/stop')
   })
 
-  it('出处:动作行里显示作者头像和篇数,点开是笔记列表;视频笔记可送去视频解析', async () => {
+  it('出处:动作行里显示作者头像和篇数,点开是一张张笔记卡片,可以翻;视频笔记可送去视频解析', async () => {
     const { started } = setup()
     await userEvent.type(screen.getByTestId('dot-chat-input'), '黄金怎么了{Enter}')
     const runId = started[0].runId
@@ -124,23 +125,25 @@ describe('DotChatPanel', () => {
     const toggle = screen.getByTestId('dot-sources-toggle')
     expect(toggle).toHaveTextContent('引用 2 篇笔记')
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByRole('list', { name: '引用的笔记' })).toBeNull()
+    const cards = screen.getByTestId('dot-sources-cards')
+    expect(cards.closest('[aria-hidden]')).toHaveAttribute('aria-hidden', 'true')
     await userEvent.click(toggle)
-    expect(screen.getByRole('list', { name: '引用的笔记' })).toBeInTheDocument()
+    expect(cards.closest('[aria-hidden]')).toHaveAttribute('aria-hidden', 'false')
+    expect(cards).toHaveTextContent('1/2')
 
-    const card = screen.getByTestId(`dot-ref-${VIDEO.noteId}`)
-    expect(within(card).queryByText(VIDEO.quote)).toBeNull()
-    await userEvent.click(within(card).getByRole('button', { expanded: false }))
-    expect(within(card).getByText(VIDEO.quote)).toBeInTheDocument()
+    const card = within(cards).getByTestId(`dot-ref-${VIDEO.noteId}`)
+    expect(card).toHaveTextContent('财经小王视频黄金连续两天暴跌金价两天跌了 5%')
     expect(within(card).getByRole('link', { name: '打开原文' })).toHaveAttribute('href', VIDEO.url)
-
-    const imageCard = screen.getByTestId('dot-ref-69bbe9d8000000001a02e787')
-    await userEvent.click(within(imageCard).getByRole('button', { expanded: false }))
-    expect(within(imageCard).queryByText('送去视频解析')).toBeNull()
-
     await userEvent.click(within(card).getByTestId(`dot-ref-send-${VIDEO.noteId}`))
     expect(useAppStore.getState().vkHandoff).toMatchObject({ url: VIDEO.url, commandKey: 'xiaohongshu-dot/chat' })
     expect(useAppStore.getState().activeModule).toBe('vk')
+
+    act(() => useAppStore.setState({ activeModule: 'dot' }))
+    await userEvent.click(within(cards).getByRole('button', { name: '下一条' }))
+    expect(cards).toHaveTextContent('2/2')
+    const imageCard = within(cards).getByTestId('dot-ref-69bbe9d8000000001a02e787')
+    expect(imageCard).toHaveTextContent('小李图文图文笔记')
+    expect(within(imageCard).queryByText('送去视频解析')).toBeNull()
   })
 
   it('回答里夹着的点点图片块显示成行内出处标签,在浏览器里打开;缩进的残行不显示成代码', async () => {
@@ -248,6 +251,76 @@ ${image}
 
     await userEvent.click(within(history).getByText('新问题'))
     expect(screen.getByTestId('dot-chat-stop')).toBeInTheDocument()
+  })
+
+  it('对话记录右键:重命名(回车保存、Esc 放弃)', async () => {
+    const { started } = setup()
+    await userEvent.type(screen.getByTestId('dot-chat-input'), '周末去哪{Enter}')
+    answer(started[0].runId, '去肇庆')
+    const history = screen.getByTestId('dot-history')
+    const row = () => within(history).getByRole('button', { name: /周末去哪|肇庆两日游/ })
+
+    fireEvent.contextMenu(row(), { clientX: 40, clientY: 60 })
+    const menu = screen.getByRole('menu', { name: '对话操作' })
+    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['重命名', '存入灵感库', '删除'])
+    await userEvent.click(within(menu).getByRole('menuitem', { name: '重命名' }))
+    expect(screen.queryByRole('menu')).toBeNull()
+    const input = screen.getByTestId('dot-history-rename')
+    expect(input).toHaveFocus()
+    await userEvent.clear(input)
+    await userEvent.type(input, '肇庆两日游{Enter}')
+    expect(row()).toHaveTextContent('肇庆两日游')
+
+    fireEvent.contextMenu(row(), { clientX: 40, clientY: 60 })
+    await userEvent.click(screen.getByRole('menuitem', { name: '重命名' }))
+    await userEvent.type(screen.getByTestId('dot-history-rename'), '不要了{Escape}')
+    expect(row()).toHaveTextContent('肇庆两日游')
+    expect(useDotChat.getState().conversations[0].title).toBe('肇庆两日游')
+  })
+
+  it('对话记录右键:删除要确认;删掉正在看的对话回到新对话', async () => {
+    const { started } = setup()
+    await userEvent.type(screen.getByTestId('dot-chat-input'), '周末去哪{Enter}')
+    answer(started[0].runId, '去肇庆')
+    const history = screen.getByTestId('dot-history')
+
+    fireEvent.contextMenu(within(history).getByText('周末去哪'), { clientX: 40, clientY: 60 })
+    await userEvent.click(screen.getByRole('menuitem', { name: '删除' }))
+    const confirm = screen.getByRole('alertdialog', { name: '删除这个对话？' })
+    await userEvent.click(within(confirm).getByRole('button', { name: '取消' }))
+    expect(within(history).getByText('周末去哪')).toBeInTheDocument()
+
+    fireEvent.contextMenu(within(history).getByText('周末去哪'), { clientX: 40, clientY: 60 })
+    await userEvent.click(screen.getByRole('menuitem', { name: '删除' }))
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '删除' }))
+    expect(within(history).queryByText('周末去哪')).toBeNull()
+    expect(screen.getByTestId('dot-chat-empty')).toBeInTheDocument()
+  })
+
+  it('对话记录右键:存入灵感库是一条 Markdown 笔记;点点还在答的对话不能存、不能删', async () => {
+    resetInspirationLibraryForTests()
+    const { started } = setup()
+    await userEvent.type(screen.getByTestId('dot-chat-input'), '周末去哪{Enter}')
+    answer(started[0].runId, '去**肇庆**')
+    const history = screen.getByTestId('dot-history')
+
+    fireEvent.contextMenu(within(history).getByText('周末去哪'), { clientX: 40, clientY: 60 })
+    await userEvent.click(screen.getByRole('menuitem', { name: '存入灵感库' }))
+    expect(loadInspirationLibrary().items).toMatchObject([{ title: '周末去哪', kind: 'note', format: 'md', content: '## 周末去哪\n\n去**肇庆**' }])
+    expect(screen.getByTestId('dot-history-toast')).toHaveTextContent('已存入灵感库')
+
+    await userEvent.type(screen.getByTestId('dot-chat-input'), '再推荐几个{Enter}')
+    fireEvent.contextMenu(within(history).getByText('周末去哪'), { clientX: 40, clientY: 60 })
+    expect(screen.getByRole('menuitem', { name: '重命名' })).toBeEnabled()
+    expect(screen.getByRole('menuitem', { name: '存入灵感库' })).toBeDisabled()
+    expect(screen.getByRole('menuitem', { name: '删除' })).toBeDisabled()
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('输入框下面没有说明小字', () => {
+    setup()
+    expect(screen.queryByText(/Chrome 里登录/)).toBeNull()
   })
 
   it('出错时显示原因', async () => {

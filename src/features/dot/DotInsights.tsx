@@ -1,5 +1,5 @@
 import { useId, useState, type PointerEvent, type ReactNode } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { DotCarousel } from './DotCarousel'
 import type { DotInsight, InsightChange, InsightMetric, InsightPoint, InsightSegment } from './dotInsightData'
 
 // 数据洞察:回答里能比较的数字画成小图,几张卡片用「‹ ›」翻。
@@ -266,29 +266,15 @@ function InsightPage({ insight }: { insight: DotInsight }) {
   return <SharePage segments={insight.segments} />
 }
 
-/** 回答下方的数据洞察;多张时用「‹ ›」翻页,换页时模糊淡入。 */
+/** 回答下方的数据洞察。 */
 export function DotInsights({ insights }: { insights: DotInsight[] }) {
-  const [page, setPage] = useState(0)
-  const count = insights.length
-  const current = Math.min(page, count - 1)
-  const move = (step: -1 | 1) => setPage((current + step + count) % count)
   return (
-    <section className="dot-insights" aria-label="数据洞察" data-testid="dot-insights">
-      <header>
-        <span className="dot-insights-title">数据洞察</span>
-        {count > 1 && (
-          <>
-            <span className="dot-insights-count">{current + 1}/{count}</span>
-            <span className="dot-insights-pager">
-              <button type="button" aria-label="上一条" onClick={() => move(-1)}><ChevronLeft size={14} aria-hidden="true" /></button>
-              <button type="button" aria-label="下一条" onClick={() => move(1)}><ChevronRight size={14} aria-hidden="true" /></button>
-            </span>
-          </>
-        )}
-      </header>
-      <div className="dot-insight-page" key={current}>
-        <InsightPage insight={insights[current]} />
-      </div>
-    </section>
+    <DotCarousel
+      label="数据洞察"
+      title="数据洞察"
+      testId="dot-insights"
+      count={insights.length}
+      renderPage={(index) => <InsightPage insight={insights[index]} />}
+    />
   )
 }

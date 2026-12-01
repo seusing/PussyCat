@@ -7,7 +7,7 @@ import { RotateCcw } from 'lucide'
 import { CopyButton } from '../../components/CopyButton'
 import { IconActionButton } from '../../components/IconActionButton'
 import { DotInsights } from './DotInsights'
-import { DotAvatar, DotSourcesList, DotSourcesToggle } from './DotSources'
+import { DotAvatar, DotSourceCards, DotSourcesToggle } from './DotSources'
 import { DotThinking } from './DotThinking'
 import { prepareDotMarkdown } from './dotAnswerText'
 import type { DotTurn } from './dotChatStore'
@@ -125,7 +125,7 @@ export function DotAnswer({ turn, isLast, busy, onRegenerate, onAsk }: {
             )}
           </div>
         )}
-        {!live && hasReferences && <DotSourcesList references={turn.references} open={sourcesOpen} />}
+        {!live && hasReferences && <DotSourceCards references={turn.references} open={sourcesOpen} />}
         {isLast && turn.state === 'done' && turn.followUps.length > 0 && (
           <DotFollowUps items={turn.followUps} disabled={busy} onAsk={onAsk} />
         )}
