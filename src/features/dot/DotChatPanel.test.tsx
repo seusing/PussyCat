@@ -96,6 +96,25 @@ describe('DotChatPanel', () => {
     expect(markdown.querySelector('.dot-caret')).not.toBeNull()
   })
 
+  it('自己发的问题可以复制', async () => {
+    const writeText = vi.fn(async () => {})
+    const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    try {
+      const { started } = setup()
+      await userEvent.type(screen.getByTestId('dot-chat-input'), '我最近点赞的5个视频标题是什么{Enter}')
+      answer(started[0].runId, '答')
+      const copy = screen.getByTestId('dot-copy-question')
+      expect(copy).toHaveAccessibleName('复制问题')
+      await userEvent.click(copy)
+      expect(writeText).toHaveBeenCalledWith('我最近点赞的5个视频标题是什么')
+      expect(copy).toHaveAccessibleName('已复制')
+    } finally {
+      if (original) Object.defineProperty(navigator, 'clipboard', original)
+      else delete (navigator as { clipboard?: unknown }).clipboard
+    }
+  })
+
   it('Shift+Enter 换行不发送', async () => {
     const { started } = setup()
     await userEvent.type(screen.getByTestId('dot-chat-input'), '第一行{Shift>}{Enter}{/Shift}第二行')

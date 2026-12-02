@@ -330,18 +330,20 @@ export function InspirationPanel({
   if (stage === 'commands' && site) {
     return (
       <div data-testid="inspiration-commands" className="inspiration-page inspiration-commands">
-        {tabBar}
-        <div className="inspiration-page-heading">
-          <button type="button" onClick={() => setStage('sites')} aria-label="返回站点">
-            <ArrowLeft size={17} />
-          </button>
-          <span className="inspiration-heading-logo"><img src={site.logo} alt="" /></span>
-          <h1>{site.label} 命令</h1>
-          <label className="command-search">
-            <Search size={16} aria-hidden="true" />
-            <input ref={searchRef} data-testid="nav-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索命令" aria-label="搜索命令" />
-          </label>
-          <button type="button" data-testid="open-inspiration-library" className="inspiration-workspace-link" onClick={() => setWorkspace('library')} title="打开灵感库" aria-label="打开灵感库"><FolderOpen size={18} aria-hidden="true" /></button>
+        <div className="inspiration-page-top">
+          {tabBar}
+          <div className="inspiration-page-heading">
+            <button type="button" onClick={() => setStage('sites')} aria-label="返回站点">
+              <ArrowLeft size={17} />
+            </button>
+            <span className="inspiration-heading-logo"><img src={site.logo} alt="" /></span>
+            <h1>{site.label}</h1>
+            <label className="command-search">
+              <Search size={16} aria-hidden="true" />
+              <input ref={searchRef} data-testid="nav-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索命令" aria-label="搜索命令" />
+            </label>
+            <button type="button" data-testid="open-inspiration-library" className="inspiration-workspace-link" onClick={() => setWorkspace('library')} title="打开灵感库" aria-label="打开灵感库"><FolderOpen size={18} aria-hidden="true" /></button>
+          </div>
         </div>
         <FisheyeCommandList
           sections={sections}
@@ -358,21 +360,23 @@ export function InspirationPanel({
 
   return (
     <div data-testid="inspiration-sites" className="inspiration-page inspiration-sites">
-      {tabBar}
-      <div className="inspiration-page-heading inspiration-site-heading">
-        <h1>灵感来源</h1>
-        <div className="display-mode-switch" role="group" aria-label="站点展示方式">
-          <button type="button" data-testid="open-inspiration-library" aria-label="灵感库" onClick={() => setWorkspace('library')} title="打开灵感库">
-            <FolderOpen size={17} />
-          </button>
-          <button type="button" data-testid="display-mode-carousel" aria-label="卡片轮播" aria-pressed="true" title="卡片轮播">
-            <GalleryHorizontalEnd size={17} />
-          </button>
+      <div className="inspiration-page-top">
+        {tabBar}
+        <div className="inspiration-page-heading inspiration-site-heading">
+          <h1>灵感来源</h1>
+          <div className="display-mode-switch" role="group" aria-label="站点展示方式">
+            <button type="button" data-testid="open-inspiration-library" aria-label="灵感库" onClick={() => setWorkspace('library')} title="打开灵感库">
+              <FolderOpen size={17} />
+            </button>
+            <button type="button" data-testid="display-mode-carousel" aria-label="卡片轮播" aria-pressed="true" title="卡片轮播">
+              <GalleryHorizontalEnd size={17} />
+            </button>
+          </div>
+          <label className="command-search inspiration-global-search">
+            <Search size={16} aria-hidden="true" />
+            <input ref={searchRef} data-testid="nav-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索站点或命令" aria-label="搜索站点或命令" />
+          </label>
         </div>
-        <label className="command-search inspiration-global-search">
-          <Search size={16} aria-hidden="true" />
-          <input ref={searchRef} data-testid="nav-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索站点或命令" aria-label="搜索站点或命令" />
-        </label>
       </div>
       {query.trim()
         ? globalMatches.length > 0

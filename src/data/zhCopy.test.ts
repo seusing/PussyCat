@@ -75,6 +75,22 @@ test.each(['xiaohongshu/search', 'xiaohongshu/user-posts', 'xiaohongshu/note', '
   }
 })
 
+test('界面里能看到的站点：每个参数说明和下拉选项都有中文（原文本来就是中文的除外）', () => {
+  const snapshot = JSON.parse(readFileSync(resolve(process.cwd(), 'public/catalog.snapshot.json'), 'utf8'))
+  const missing: string[] = []
+  for (const command of visibleCommands(snapshot.commands as CommandManifest[])) {
+    for (const arg of command.args ?? []) {
+      for (const choice of arg.choices ?? []) {
+        const value = typeof choice === 'string' ? choice : choice.value
+        if (!/[一-龥]/.test(choiceLabel(command.command, arg.name, value))) missing.push(`${command.command} --${arg.name}=${value}`)
+      }
+      if (!arg.help || /[一-龥]/.test(arg.help)) continue
+      if (argHelp(command.command, arg.name, 'EN') === 'EN') missing.push(`${command.command} --${arg.name}`)
+    }
+  }
+  expect(missing).toEqual([])
+})
+
 test('没有中文标签的选项显示原值', () => {
   expect(choiceLabel('twitter/timeline', 'type', 'not-a-real-choice')).toBe('not-a-real-choice')
   expect(choiceLabel('xiaohongshu/search', 'sort', 'latest')).toBe('最新')

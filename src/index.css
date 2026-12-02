@@ -659,6 +659,15 @@ select:focus-visible {
 }
 
 .inspiration-page { display: flex; flex-direction: column; }
+/* 标签栏和标题行(返回、站点、搜索、灵感库)贴在顶上,列表在它下面滚;铺满页面左右的留白,滚上来的卡片不会从两边露出 */
+.inspiration-page-top {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin: -28px calc(-1 * clamp(18px, 3vw, 44px)) 0;
+  background: #0f1116;
+  padding: 28px clamp(18px, 3vw, 44px) 12px;
+}
 
 .inspiration-page-heading {
   display: flex;
@@ -1130,6 +1139,7 @@ select:focus-visible {
   .app-header-primary { width: auto; justify-content: flex-start; }
   .app-header-actions { width: auto; }
   .inspiration-page, .inspiration-execute { padding: 20px 14px; }
+  .inspiration-page-top { margin: -20px -14px 0; padding: 20px 14px 12px; }
   .inspiration-page-heading { flex-wrap: wrap; }
   .command-search { width: 100%; min-width: 0; margin-left: 0; }
   .activity-wheel { width: min(320px, 100%); height: min(320px, 100%); }

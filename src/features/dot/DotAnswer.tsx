@@ -97,7 +97,13 @@ export function DotAnswer({ turn, isLast, busy, onRegenerate, onAsk, baseUrl }: 
 
   return (
     <article className="dot-turn" data-testid="dot-turn" data-state={turn.state}>
-      <div className="dot-turn-question">{turn.question}</div>
+      <div className="dot-turn-ask">
+        <div className="dot-turn-question">{turn.question}</div>
+        {/* 自己发的问题也能复制:鼠标移上来(或键盘移到这里)时才露出,平时不占眼 */}
+        <div className="dot-turn-ask-actions">
+          <CopyButton label="复制问题" getText={() => turn.question} testid="dot-copy-question" />
+        </div>
+      </div>
       <div className="dot-turn-answer">
         <DotThinking turn={turn} />
         {markdown && (

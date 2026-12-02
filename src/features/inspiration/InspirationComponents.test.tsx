@@ -676,7 +676,7 @@ describe('inspiration command tabs', () => {
     fireEvent.click(screen.getByTestId('close-tab-site/alpha'))
     expect(selectedKey()).toBeUndefined()
     expect(screen.getByTestId('inspiration-commands')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'site 命令' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'site' })).toBeInTheDocument()
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
   })
 
