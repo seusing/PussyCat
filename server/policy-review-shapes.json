@@ -1,0 +1,104 @@
+{
+  "opencliVersion": "2.0.3",
+  "commands": [
+    {
+      "site": "twitter",
+      "name": "list-members",
+      "description": "List the member accounts of a Twitter/X list",
+      "access": "read",
+      "domain": "x.com",
+      "strategy": "cookie",
+      "browser": true,
+      "args": [
+        {
+          "name": "listId",
+          "type": "string",
+          "required": true,
+          "positional": true,
+          "help": "Numeric ID of a Twitter/X list (e.g. from `opencli twitter lists`)",
+          "choices": [],
+          "default": null,
+          "valueRequired": false
+        },
+        {
+          "name": "limit",
+          "type": "int",
+          "default": 100,
+          "required": false,
+          "help": "Maximum number of members to return (default 100). Must be a positive integer.",
+          "choices": [],
+          "valueRequired": false,
+          "positional": false
+        }
+      ],
+      "columns": [
+        "screen_name",
+        "name",
+        "bio",
+        "followers",
+        "verified",
+        "user_id"
+      ],
+      "type": "js",
+      "modulePath": "twitter/list-members.js",
+      "sourceFile": "twitter/list-members.js",
+      "navigateBefore": "https://x.com",
+      "command": "twitter/list-members",
+      "aliases": []
+    },
+    {
+      "site": "youtube",
+      "name": "comment",
+      "description": "Post a top-level comment on a YouTube video (requires --execute)",
+      "access": "write",
+      "domain": "www.youtube.com",
+      "strategy": "cookie",
+      "browser": true,
+      "args": [
+        {
+          "name": "url",
+          "type": "str",
+          "required": true,
+          "positional": true,
+          "help": "YouTube video URL or video ID",
+          "choices": [],
+          "default": null,
+          "valueRequired": false
+        },
+        {
+          "name": "text",
+          "type": "str",
+          "required": true,
+          "positional": true,
+          "help": "Comment text to post",
+          "choices": [],
+          "default": null,
+          "valueRequired": false
+        },
+        {
+          "name": "execute",
+          "type": "boolean",
+          "required": false,
+          "help": "Actually post the comment. Without it the command refuses to write.",
+          "choices": [],
+          "default": null,
+          "valueRequired": false,
+          "positional": false
+        }
+      ],
+      "columns": [
+        "status",
+        "comment_id",
+        "url",
+        "message",
+        "verified"
+      ],
+      "type": "js",
+      "modulePath": "youtube/comment.js",
+      "sourceFile": "youtube/comment.js",
+      "navigateBefore": false,
+      "command": "youtube/comment",
+      "aliases": []
+    }
+  ]
+}

@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { buildPolicyDecisions } from './policy.mjs'
 import { reviewShapeHash } from './policy-fingerprint.mjs'
-import { REVIEWED_RECORDS } from './policy-metadata.mjs'
+import { BROWSER_LOCAL_SAVE, BROWSER_SITE_WRITE, REVIEWED_RECORDS } from './policy-metadata.mjs'
 
 const snapshot = JSON.parse(readFileSync(resolve('public/catalog.snapshot.json'), 'utf8').replace(/^﻿/, ''))
 const byKey = (decisions) => new Map(decisions.map((d) => [d.commandKey, d]))
@@ -61,9 +61,11 @@ describe('准入算法', () => {
     expect(decisions.size).toBe(snapshot.commands.length)
   })
 
-  it('可执行面 = 三条 local-direct + 十五条试点 + 四条切换账号 + 三条点点(对话、停止、问小红书点点),且全部是 ready', () => {
+  // 打包快照(1.8.8)里没有 twitter/list-members 和 youtube/comment(2.0.3 才有,见 policy-carry.test.mjs),
+  // 所以浏览器读取是 15 + 39、站点写操作是 32。
+  it('可执行面 = 三条 local-direct + 浏览器读取 + 登录与切换账号 + 点点 + 站点写操作 + 存到本机,且全部是 ready', () => {
     const runnable = [...decisions.values()].filter((d) => d.state === 'ready' || d.state === 'acknowledgement-required')
-    expect(runnable.length).toBe(3 + 15 + 4 + 3)
+    expect(runnable.length).toBe(3 + (15 + 39) + (4 + 3) + 3 + 32 + 4)
     expect(runnable.every((d) => d.state === 'ready')).toBe(true)
   })
 
@@ -115,10 +117,11 @@ describe('准入算法 —— 真实数据到不了的出口(注入夹具)', () 
   })
 })
 
-// ——— browser-cookie-read-pilot 试点 ————————————————————————————————————————
-// 审定见 docs/specs/2026-07-30-browser-cookie-read-pilot-review.md。
-  // 这一组守的是三件事:十五条真的进了 tier 且只能落 ready;**没进试点的同 cohort 命令
-// 一条都没被带出来**;write/ui/intercept/download/login 继续被拒。
+// ——— browser-cookie-read-pilot ————————————————————————————————————————————
+// 起初十五条的审定见 docs/specs/2026-07-30-browser-cookie-read-pilot-review.md;2026-12-02 并入 X / YouTube / B站的
+// 其余读取命令(审定写在 policy-metadata.mjs 的记录旁)。
+// 这一组守的是三件事:成员真的进了 tier 且只能落 ready;**没进 tier 的同 cohort 命令
+// 一条都没被带出来**;其余站点的 write/ui/intercept/download/login 继续被拒。
 describe('browser-cookie-read-pilot', () => {
   const PILOT = [
     'xiaohongshu/whoami', 'xiaohongshu/feed', 'xiaohongshu/saved', 'xiaohongshu/collections', 'xiaohongshu/liked',
@@ -126,6 +129,15 @@ describe('browser-cookie-read-pilot', () => {
     'bilibili/whoami', 'bilibili/hot',
     'twitter/whoami', 'twitter/timeline',
     'youtube/whoami', 'youtube/subscriptions',
+    // 2026-12-02 并入(twitter/list-members 只在 2.0.3 里,不在打包快照)
+    'twitter/article', 'twitter/bookmark-folder', 'twitter/bookmark-folders', 'twitter/collection', 'twitter/device-follow',
+    'twitter/followers', 'twitter/following', 'twitter/list-tweets', 'twitter/lists', 'twitter/notifications',
+    'twitter/profile', 'twitter/search', 'twitter/thread', 'twitter/trending', 'twitter/tweets',
+    'youtube/channel', 'youtube/comments', 'youtube/feed', 'youtube/history', 'youtube/playlist', 'youtube/search',
+    'youtube/transcript', 'youtube/video', 'youtube/watch-later',
+    'bilibili/comments', 'bilibili/creator-stats', 'bilibili/dynamic', 'bilibili/favorite', 'bilibili/feed',
+    'bilibili/feed-detail', 'bilibili/following', 'bilibili/history', 'bilibili/me', 'bilibili/ranking',
+    'bilibili/search', 'bilibili/subtitle', 'bilibili/summary', 'bilibili/user-videos', 'bilibili/video',
   ]
 
   // 逐条一个用例(不塞进单个 for 循环):循环里第一条 expect 失败即抛,后面的命令根本不会被执行,
@@ -141,7 +153,7 @@ describe('browser-cookie-read-pilot', () => {
     expect(d.metadata.credentialFlow).toBe('consume')
   })
 
-  it('十五条只能得 ready —— 不得出现 denied/unknown/acknowledgement-required', () => {
+  it('成员只能得 ready —— 不得出现 denied/unknown/acknowledgement-required', () => {
     for (const key of PILOT) {
       expect(decisions.get(key).state, key).toBe('ready')
     }
@@ -167,7 +179,7 @@ describe('browser-cookie-read-pilot', () => {
     }
   })
 
-  it('**同 cohort 的非成员一条都没被带出来** —— read+cookie+browser 里只放行这十五条和点点的停止生成', () => {
+  it('**同 cohort 的非成员一条都没被带出来** —— read+cookie+browser 里只放行试点成员、存到本机的四条和点点的停止生成', () => {
     const cohort = snapshot.commands
       .filter((c) => c.access === 'read' && c.strategy === 'cookie' && c.browser === true)
       .map((c) => c.command)
@@ -177,13 +189,16 @@ describe('browser-cookie-read-pilot', () => {
       const d = decisions.get(k)
       return d.state === 'ready' || d.state === 'acknowledgement-required'
     })
-    // xiaohongshu-dot/stop 在 opencli 层记成 read(为了不被 chat 的写租约挡住),走的是 browser-dot-chat 分组
-    expect(runnable.sort()).toEqual([...PILOT, 'xiaohongshu-dot/stop'].sort())
+    // xiaohongshu-dot/stop 在 opencli 层记成 read(为了不被 chat 的写租约挡住),走的是 browser-dot-chat 分组;
+    // 两条下载和导出书签 / 点赞是 read+cookie,走 browser-local-save;twitter/followers、notifications 是 intercept,
+    // bilibili/favorite 在 manifest 里标的是 write,这三条不在这个 cohort。
+    const outside = ['twitter/followers', 'twitter/notifications', 'bilibili/favorite']
+    expect(runnable.sort()).toEqual([...PILOT.filter((k) => !outside.includes(k)), ...BROWSER_LOCAL_SAVE, 'xiaohongshu-dot/stop'].sort())
   })
 
   it.each([
-    ['bilibili/history', 'read+cookie 同站非成员'],
-    ['bilibili/following', 'read+cookie 同站非成员'],
+    ['xiaohongshu/creator-stats', 'read+cookie 同站非成员'],
+    ['xiaohongshu/user', 'read+cookie 同站非成员'],
     ['xiaohongshu/download', 'read+cookie 同站非成员(会写本地文件)'],
     ['12306/orders', 'read+cookie 他站非成员'],
   ])('%s(%s)保持 unknown/no-tier', (key) => {
@@ -198,7 +213,8 @@ describe('browser-cookie-read-pilot', () => {
     ['12306/login', 'login(write+cookie)'],
     ['antigravity/cookies', 'ui'],
     ['36kr/article', 'intercept'],
-    ['bilibili/download', 'download'],
+    ['zhihu/download', 'download'],
+    ['xiaohongshu/follow', '三站以外的写操作'],
   ])('%s(%s)继续被拒', (key) => {
     const d = decisions.get(key)
     expect(d, `${key} 不在判决表里`).toBeDefined()
@@ -266,7 +282,7 @@ describe('一律 ready 不绕过前 7 步(试点命令,注入夹具)', () => {
   })
 
   it('不在任何 tier 里 → unknown/no-tier(第 3 步)', () => {
-    expect(decisions.get('bilibili/history')).toMatchObject({ state: 'unknown', reasonCode: 'no-tier' })
+    expect(decisions.get('xiaohongshu/creator-stats')).toMatchObject({ state: 'unknown', reasonCode: 'no-tier' })
   })
 
   it('local-direct 里读本地文件、personal 的命令同样直接 ready', () => {
@@ -279,5 +295,55 @@ describe('一律 ready 不绕过前 7 步(试点命令,注入夹具)', () => {
     const d = byKey(buildPolicyDecisions(snapshot, { records })).get(host)
     expect(d).toMatchObject({ state: 'ready', decisionSource: 'tier-evaluation' })
     expect(d.metadata.authorities).toEqual(['ambient-local-files'])
+  })
+})
+
+// ——— X / YouTube / B站全部开放(2026-12-02) ——————————————————————————————————
+// 三站每条命令都进了一个显式分组:读取并入 browser-cookie-read-pilot,登录并入 browser-account-switch,
+// 写操作进 browser-site-write,存到本机进 browser-local-save。
+describe('X / YouTube / B站', () => {
+  const SITES = ['twitter', 'youtube', 'bilibili']
+  const THREE_SITES = snapshot.commands.filter((c) => SITES.includes(c.site)).map((c) => c.command)
+
+  it('打包快照里三站的命令有八十多条(下面的逐条用例不是在空集上平凡成立)', () => {
+    expect(THREE_SITES.length).toBeGreaterThan(80)
+  })
+
+  it.each(THREE_SITES)('%s ready', (key) => {
+    const d = decisions.get(key)
+    expect(d.state).toBe('ready')
+    expect(d.metadata.executionPath).toBe('browser-bridge')
+    expect(d.metadata.authorities).toContain('browser-profile')
+  })
+
+  it.each([...BROWSER_SITE_WRITE].filter((key) => decisions.has(key)))('%s 写站点:effects 只有 remote-write', (key) => {
+    expect(decisions.get(key).metadata.effects).toEqual(['remote-write'])
+  })
+
+  it.each([...BROWSER_LOCAL_SAVE])('%s 存到本机:effects 只有 local-file-write', (key) => {
+    expect(decisions.get(key).metadata.effects).toEqual(['local-file-write'])
+  })
+
+  it('读用户指定本地文件的,只有发帖 / 回复 / 引用(上传图片)、导出书签 / 点赞(断点续读文件)和报销单', () => {
+    const localInput = [...decisions.values()]
+      .filter((d) => d.metadata?.authorities.includes('explicit-local-input'))
+      .map((d) => d.commandKey)
+    expect(localInput.sort()).toEqual([
+      'mercury/reimbursement-plan', 'twitter/bookmarks', 'twitter/likes', 'twitter/post', 'twitter/quote', 'twitter/reply',
+    ])
+  })
+
+  it('三站的登录命令和切换账号一样:输出账号名,先读现有登录态再等用户登录', () => {
+    for (const key of ['twitter/login', 'youtube/login', 'bilibili/login']) {
+      expect(decisions.get(key).metadata, key)
+        .toMatchObject({ exposure: 'personal', credentialFlow: 'both', residues: ['persistent-session'] })
+    }
+  })
+
+  it('三站以外放行的写命令仍只有点点、问小红书点点和小红书切换账号', () => {
+    const writes = snapshot.commands
+      .filter((c) => c.access === 'write' && !SITES.includes(c.site) && decisions.get(c.command).state === 'ready')
+      .map((c) => c.command)
+    expect(writes.sort()).toEqual(['xiaohongshu-dot/chat', 'xiaohongshu/ask', 'xiaohongshu/switch-account'])
   })
 })

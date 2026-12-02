@@ -295,7 +295,7 @@ const ZH: Record<string, CommandCopy> = {
     description: '下载 B站视频，需要先安装 yt-dlp',
     args: {
       bvid: '视频 BV 号（如 BV1xxx）',
-      output: '保存到哪个文件夹',
+      output: '保存到哪个文件夹，相对路径从「下载」文件夹算起',
       quality: '画质，best 最高、1080p、720p、480p',
     },
   },
@@ -502,7 +502,7 @@ const ZH: Record<string, CommandCopy> = {
       username: '扫描这个用户主页里的媒体（带不带 @ 都行）；和 tweet-url 二选一',
       'tweet-url': '只下载这一条推文里的媒体；和用户名二选一',
       limit: '扫描主页时最多下载几个媒体；填了 tweet-url 时不起作用',
-      output: '保存到哪个文件夹（会再按来源建子文件夹）',
+      output: '保存到哪个文件夹，相对路径从「下载」文件夹算起，会再按来源建子文件夹',
     },
   },
   'twitter/follow': {

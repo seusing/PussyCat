@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { isCompleteRecord } from './policy-types.mjs'
-import { BROWSER_ACCOUNT_SWITCH, BROWSER_COOKIE_READ_PILOT, BROWSER_DOT_CHAT, REVIEWED_RECORDS, reviewBaselineVersion } from './policy-metadata.mjs'
+import {
+  BROWSER_ACCOUNT_SWITCH, BROWSER_COOKIE_READ_PILOT, BROWSER_DOT_CHAT, BROWSER_LOCAL_SAVE, BROWSER_SITE_WRITE,
+  REVIEWED_RECORDS, reviewBaselineVersion,
+} from './policy-metadata.mjs'
 import { POLICY_SCHEMA_VERSION, decisionFingerprint, reviewCarryHash, reviewShapeHash } from './policy-fingerprint.mjs'
 
 export class RequestPolicyError extends Error {
@@ -41,7 +44,8 @@ export const COMMAND_POLICY_OVERRIDES = {
  *   · credentialFlow 从 none 放到允许 consume —— 消费浏览器登录态正是该 tier 的存在理由;
  *   · residues 从 [] 放到允许 persistent-session —— 四条 whoami 的 siteSession:'persistent'
  *     是上游 _shared/site-auth.js:59 写死的,绕不过。
- * effects 只有 browser-dot-chat 放到允许 remote-write(每条提问都会存进点点的会话记录),其余 tier 都必须为 []。
+ * effects 只有 browser-dot-chat、browser-site-write 放到允许 remote-write,browser-local-save 放到允许 local-file-write,
+ * 其余 tier 都必须为 []。
  */
 const TIER_ALLOWANCES = {
   'local-direct': {
@@ -74,6 +78,24 @@ const TIER_ALLOWANCES = {
     credentialFlows: ['consume'],
     residues: ['persistent-session'],
   },
+  // 站点写操作:在试点之上多放 effects 的 remote-write、发帖时读用户指定的本地图片(explicit-local-input)、
+  // 和下载网络图片时留下的临时文件(temp-file);不放 persistent-session,写命令都不常驻标签。
+  'browser-site-write': {
+    authorities: ['browser-profile', 'public-network', 'explicit-local-input'],
+    exposures: ['public', 'personal'],
+    effects: ['remote-write'],
+    credentialFlows: ['consume'],
+    residues: ['temp-file'],
+  },
+  // 存到本机:在试点之上多放 effects 的 local-file-write、读用户指定的断点续读文件(explicit-local-input)、
+  // 和导出给 yt-dlp 的临时 cookie 文件(temp-file)。不写站点。
+  'browser-local-save': {
+    authorities: ['browser-profile', 'public-network', 'explicit-local-input'],
+    exposures: ['public', 'personal'],
+    effects: ['local-file-write'],
+    credentialFlows: ['consume'],
+    residues: ['temp-file'],
+  },
 }
 
 function tierOf(command) {
@@ -82,6 +104,8 @@ function tierOf(command) {
   if (BROWSER_COOKIE_READ_PILOT.has(command.command)) return 'browser-cookie-read-pilot'
   if (BROWSER_ACCOUNT_SWITCH.has(command.command)) return 'browser-account-switch'
   if (BROWSER_DOT_CHAT.has(command.command)) return 'browser-dot-chat'
+  if (BROWSER_SITE_WRITE.has(command.command)) return 'browser-site-write'
+  if (BROWSER_LOCAL_SAVE.has(command.command)) return 'browser-local-save'
   if (command.browser === false && command.strategy === 'local') return 'local-direct'
   return null
 }
@@ -250,8 +274,9 @@ export function buildExecutionPolicy(snapshot) {
   // **不进 decisions、不上 wire**:/catalog/effective 只下发 policy.decisions,
   // 这张表是 Host 内部的执行期约束,前端无从看见也不需要看见。
   const argvConstraintByKey = new Map()
+  const browserTiers = [BROWSER_COOKIE_READ_PILOT, BROWSER_ACCOUNT_SWITCH, BROWSER_DOT_CHAT, BROWSER_SITE_WRITE, BROWSER_LOCAL_SAVE]
   for (const command of snapshot.commands) {
-    if (![BROWSER_COOKIE_READ_PILOT, BROWSER_ACCOUNT_SWITCH, BROWSER_DOT_CHAT].some((tier) => tier.has(command.command))) continue
+    if (!browserTiers.some((tier) => tier.has(command.command))) continue
     argvConstraintByKey.set(command.command, buildArgvConstraint(command))
   }
 

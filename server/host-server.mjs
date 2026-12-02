@@ -248,6 +248,8 @@ export function createHostServer({
   xhsImage = { requestXhsImage },
   // 「登录信息」里小红书账号所在地区;不给就只记在内存里(测试、开发直连)
   xhsAccount = createXhsAccountMemory(),
+  // 给 OpenCLI 子进程的代理环境变量;装机版接的是系统代理(system-proxy.mjs),不给就不加
+  proxyEnv = () => ({}),
 } = {}) {
   if (!policy) throw new Error('policy is required')
   const activePolicy = () => catalogService?.current()?.policy ?? policy
@@ -256,7 +258,7 @@ export function createHostServer({
   const runManager = new RunManager({
     opencliEntry,
     emitEvent: (type, event) => broker.publish(type, event),
-    extraEnv: () => xhsAccount.env(),
+    extraEnv: () => ({ ...proxyEnv(), ...xhsAccount.env() }),
     onFinish: (request, event) => xhsAccount.observe(request, event),
     ...runManagerOptions,
   })

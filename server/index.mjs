@@ -12,6 +12,7 @@ import { VkSidecarManager } from './vk-sidecar.mjs'
 import { createVkJobShadow } from './vk-job-shadow.mjs'
 import { VkRuntimeManager } from './vk-runtime.mjs'
 import { resolveRunManagerOptions } from './run-manager-options.mjs'
+import { systemProxyEnv } from './system-proxy.mjs'
 import { createDotHistoryStore } from './dot-history-store.mjs'
 import { createInspirationStore } from './inspiration-store.mjs'
 import { createXhsAccountMemory } from './xhs-account.mjs'
@@ -167,6 +168,7 @@ try {
     inspirationStore,
     dotHistoryStore,
     xhsAccount,
+    proxyEnv: () => systemProxyEnv(),
     runManagerOptions: resolveRunManagerOptions(process.env),
   })
 

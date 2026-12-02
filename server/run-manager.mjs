@@ -3,6 +3,18 @@ import { StringDecoder } from 'node:string_decoder'
 import { describeRunError, failureOf } from './run-error.mjs'
 import { currentEntry } from './opencli-entry.mjs'
 
+/** OpenCLI 给浏览器命令留的时间比宿主少,它先超时,回的是带说明的失败,而不是被宿主强杀。 */
+const OPENCLI_TIMEOUT_HEADROOM_SEC = 30
+
+/**
+ * OpenCLI 浏览器命令的时间上限(OPENCLI_BROWSER_COMMAND_TIMEOUT,秒)跟着宿主给这条运行的时间走。
+ * OpenCLI 默认 60 秒,只有带 --timeout 参数的命令才会放宽(dist/src/execution.js:342-344)。
+ * 下载命令没有这个参数,不设的话长视频下到 60 秒就被截断。默认的 90 秒算下来正好还是 60 秒。
+ */
+export function opencliBrowserTimeoutSec(timeoutMs) {
+  return Math.max(1, Math.round(timeoutMs / 1000) - OPENCLI_TIMEOUT_HEADROOM_SEC)
+}
+
 export class RunManagerError extends Error {
   constructor(statusCode, message) {
     super(message)
@@ -88,6 +100,8 @@ export class RunManager {
     extraEnv = () => ({}),
     // 每条运行结束时调用(在把结束事件发给前端之前),拿到请求和结束事件
     onFinish = () => {},
+    // OpenCLI 子进程的工作目录;不给就继承宿主的(接线值见 run-manager-options.mjs)
+    cwd,
   }) {
     if (!opencliEntry) throw new Error('opencliEntry is required')
     if (typeof emitEvent !== 'function') throw new Error('emitEvent is required')
@@ -102,6 +116,7 @@ export class RunManager {
     this.maxSeenRunIds = maxSeenRunIds
     this.extraEnv = extraEnv
     this.onFinish = onFinish
+    this.cwd = cwd
     this.active = new Map()
     this.seen = new Set()
   }
@@ -147,7 +162,15 @@ export class RunManager {
       child = this.spawnImpl(
         this.nodePath,
         [currentEntry(this.opencliEntry), ...request.argv],
-        { shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, CI: '1', ...this.extraEnv() } },
+        {
+          shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], cwd: this.cwd,
+          env: {
+            ...process.env,
+            CI: '1',
+            OPENCLI_BROWSER_COMMAND_TIMEOUT: String(opencliBrowserTimeoutSec(record.timeoutMs)),
+            ...this.extraEnv(),
+          },
+        },
       )
       record.child = child
     } catch (error) {

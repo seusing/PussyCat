@@ -11,6 +11,8 @@ const snapshot = JSON.parse(stripBom(readFileSync(resolve('public/catalog.snapsh
 const BASELINE = snapshot.opencliVersion
 const NEW_VERSION = '2.0.2'
 const find = (key) => snapshot.commands.find((c) => c.command === key)
+// 打包快照没有、审定时针对更新版本形状的命令(twitter/list-members、youtube/comment)
+const later = JSON.parse(readFileSync(resolve('server/policy-review-shapes.json'), 'utf8'))
 const decisionsOf = (commands, version) => new Map(
   buildPolicyDecisions({ ...snapshot, opencliVersion: version, commands }).map((d) => [d.commandKey, d]),
 )
@@ -137,11 +139,40 @@ describe('审定基准', () => {
     expect(reviewBaselineVersion()).toBe(BASELINE)
   })
 
-  it('每条审定记录都能拿到基准的沿用比对哈希', () => {
-    expect(REVIEWED_RECORDS.size).toBe(25)
+  it('每条审定记录都能拿到沿用比对哈希(打包快照没有的命令取 policy-review-shapes.json 里那条)', () => {
+    expect(REVIEWED_RECORDS.size).toBe(105)
     for (const [key, record] of REVIEWED_RECORDS) {
-      expect(record.reviewedCarry, key).toBe(reviewCarryHash(find(key)))
+      const reviewed = find(key) ?? later.commands.find((c) => c.command === key)
+      expect(record.reviewedCarry, key).toBe(reviewCarryHash(reviewed))
     }
+  })
+})
+
+describe('打包快照没有的命令', () => {
+  const KEYS = later.commands.map((c) => c.command)
+  const laterCatalog = (version, mutate = (c) => c) => decisionsOf([...snapshot.commands, ...later.commands.map(mutate)], version)
+
+  it('审定针对的就是这两条', () => {
+    expect(KEYS.sort()).toEqual(['twitter/list-members', 'youtube/comment'])
+  })
+
+  it('打包快照里没有,也就不产生判决', () => {
+    const baseline = decisionsOf(snapshot.commands, BASELINE)
+    for (const key of KEYS) expect(baseline.has(key), key).toBe(false)
+  })
+
+  it('在审定时那个版本的目录里按完整形状放行,同目录里打包快照的命令照常沿用', () => {
+    const decisions = laterCatalog(later.opencliVersion)
+    for (const key of [...KEYS, 'twitter/lists', 'bilibili/hot']) {
+      expect(decisions.get(key).state, key).toBe('ready')
+    }
+  })
+
+  it('之后的版本参数没变 → 沿用;参数变了 → review-stale', () => {
+    expect(laterCatalog('2.0.9').get('youtube/comment').state).toBe('ready')
+    const addArg = (c) => ({ ...c, args: [...c.args, { name: 'extra', type: 'str' }] })
+    expect(laterCatalog('2.0.9', addArg).get('youtube/comment').reasonCode).toBe('review-stale')
+    expect(laterCatalog(later.opencliVersion, addArg).get('twitter/list-members').reasonCode).toBe('review-stale')
   })
 })
 

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { DEFAULT_MAX_CONCURRENT_RUNS, resolveRunManagerOptions } from './run-manager-options.mjs'
+import { join } from 'node:path'
+import { DEFAULT_MAX_CONCURRENT_RUNS, resolveRunDirectory, resolveRunManagerOptions } from './run-manager-options.mjs'
 import { RunManager } from './run-manager.mjs'
 
 describe('RunManager 接线值', () => {
@@ -36,5 +37,21 @@ describe('RunManager 接线值', () => {
     expect(resolveRunManagerOptions({ OPENCLI_HOST_MAX_CONCURRENT_RUNS: 'abc' }).maxConcurrentRuns).toBe(6)
     expect(resolveRunManagerOptions({ OPENCLI_HOST_MAX_CONCURRENT_RUNS: '0' }).maxConcurrentRuns).toBe(6)
     expect(resolveRunManagerOptions({ OPENCLI_HOST_MAX_CONCURRENT_RUNS: '-3' }).maxConcurrentRuns).toBe(6)
+  })
+})
+
+describe('OpenCLI 的工作目录', () => {
+  test('有「下载」文件夹就在那里运行:下载命令默认的 ./twitter-downloads 落在 下载/twitter-downloads', () => {
+    const home = join('C:', 'Users', 'me')
+    expect(resolveRunDirectory(home, (dir) => dir === join(home, 'Downloads'))).toBe(join(home, 'Downloads'))
+  })
+
+  test('没有「下载」文件夹时用用户主目录,不退回安装目录', () => {
+    const home = join('C:', 'Users', 'me')
+    expect(resolveRunDirectory(home, () => false)).toBe(home)
+  })
+
+  test('接线值带上了工作目录', () => {
+    expect(resolveRunManagerOptions({}).cwd).toBe(resolveRunDirectory())
   })
 })

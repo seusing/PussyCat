@@ -127,8 +127,8 @@ describe('判决与允许集的单一事实源(Task 4 新增守卫)', () => {
     expect(policy.allowedCommands.size).toBe(runnable.size)
   })
 
-  it('执行面恰为三条 local-direct、十五条试点、四条切换账号加三条点点,原三条件派生集全部不可执行', () => {
-    // 只断言总数 25 挡不住「少一条、多进来别的一条」——必须钉住**成员本身**:二十五条**逐条列名**,任何额外命令都会红。
+  it('执行面恰为三条 local-direct、小红书的读取与点点、X / YouTube / B站的全部命令,原三条件派生集全部不可执行', () => {
+    // 只断言总数挡不住「少一条、多进来别的一条」——必须钉住**成员本身**:一百零三条**逐条列名**,任何额外命令都会红。
     // 原三条件派生集(read+public+browser=false 减 deny)不再有基线承接,也没有人工审定,
     // opencli 1.8.8 升级时明确接受这部分执行面收缩(spec §4.1.2)。
     const threeConditionDerived = new Set(snapshot.commands
@@ -136,11 +136,28 @@ describe('判决与允许集的单一事实源(Task 4 新增守卫)', () => {
       .map((c) => c.command)
       .filter((k) => COMMAND_POLICY_OVERRIDES[k]?.decision !== 'deny'))
     expect([...policy.allowedCommands].sort()).toEqual([
-      'antigravity/recent-paths', 'bilibili/hot', 'bilibili/switch-account', 'bilibili/whoami',
-      'mercury/reimbursement-plan', 'trae-cn/setup', 'twitter/switch-account', 'twitter/timeline', 'twitter/whoami',
-      'xiaohongshu-dot/chat', 'xiaohongshu-dot/stop', 'xiaohongshu/ask', 'xiaohongshu/collections', 'xiaohongshu/comments', 'xiaohongshu/feed', 'xiaohongshu/liked',
-      'xiaohongshu/note', 'xiaohongshu/saved', 'xiaohongshu/search', 'xiaohongshu/switch-account', 'xiaohongshu/user-posts',
-      'xiaohongshu/whoami', 'youtube/subscriptions', 'youtube/switch-account', 'youtube/whoami',
+      'antigravity/recent-paths', 'bilibili/comment', 'bilibili/comments', 'bilibili/creator-stats',
+      'bilibili/download', 'bilibili/dynamic', 'bilibili/favorite', 'bilibili/feed', 'bilibili/feed-detail',
+      'bilibili/follow', 'bilibili/following', 'bilibili/history', 'bilibili/hot', 'bilibili/login', 'bilibili/me',
+      'bilibili/ranking', 'bilibili/search', 'bilibili/subtitle', 'bilibili/summary', 'bilibili/switch-account',
+      'bilibili/unfollow', 'bilibili/user-videos', 'bilibili/video', 'bilibili/whoami', 'mercury/reimbursement-plan',
+      'trae-cn/setup', 'twitter/accept', 'twitter/article', 'twitter/block', 'twitter/bookmark',
+      'twitter/bookmark-folder', 'twitter/bookmark-folders', 'twitter/bookmarks', 'twitter/collection',
+      'twitter/delete', 'twitter/device-follow', 'twitter/download', 'twitter/follow', 'twitter/follow-batch',
+      'twitter/followers', 'twitter/following', 'twitter/hide-reply', 'twitter/like', 'twitter/likes',
+      'twitter/list-add', 'twitter/list-add-batch', 'twitter/list-create', 'twitter/list-delete',
+      'twitter/list-remove', 'twitter/list-remove-batch', 'twitter/list-tweets', 'twitter/lists', 'twitter/login',
+      'twitter/mute-word', 'twitter/notifications', 'twitter/post', 'twitter/profile', 'twitter/quote',
+      'twitter/reply', 'twitter/reply-dm', 'twitter/retweet', 'twitter/search', 'twitter/switch-account',
+      'twitter/thread', 'twitter/timeline', 'twitter/trending', 'twitter/tweets', 'twitter/unblock',
+      'twitter/unbookmark', 'twitter/unfollow', 'twitter/unlike', 'twitter/unretweet', 'twitter/whoami',
+      'xiaohongshu-dot/chat', 'xiaohongshu-dot/stop', 'xiaohongshu/ask', 'xiaohongshu/collections',
+      'xiaohongshu/comments', 'xiaohongshu/feed', 'xiaohongshu/liked', 'xiaohongshu/note', 'xiaohongshu/saved',
+      'xiaohongshu/search', 'xiaohongshu/switch-account', 'xiaohongshu/user-posts', 'xiaohongshu/whoami',
+      'youtube/channel', 'youtube/comments', 'youtube/feed', 'youtube/history', 'youtube/like', 'youtube/login',
+      'youtube/playlist', 'youtube/search', 'youtube/subscribe', 'youtube/subscriptions', 'youtube/switch-account',
+      'youtube/transcript', 'youtube/unlike', 'youtube/unsubscribe', 'youtube/video', 'youtube/watch-later',
+      'youtube/whoami',
     ])
     expect(threeConditionDerived.size).toBeGreaterThan(0)
     expect([...threeConditionDerived].filter((k) => policy.allowedCommands.has(k))).toEqual([])
@@ -265,8 +282,8 @@ describe('确认校验与状态码', () => {
     expect(validateStartRequest(req({ acknowledgement: { fingerprint: 'fp-1' } }), ackPolicy).commandKey).toBe('x/ack')
   })
 
-  it('现行策略下全部二十五条审定命令不带 acknowledgement 也放行', () => {
-    expect(policy.allowedCommands.size).toBe(25)
+  it('现行策略下全部一百零三条审定命令不带 acknowledgement 也放行', () => {
+    expect(policy.allowedCommands.size).toBe(103)
     for (const key of policy.allowedCommands) {
       const request = { runId: 'r', commandKey: key, argv: [...key.split('/'), '-f', 'json'] }
       expect(validateStartRequest(request, policy).commandKey, key).toBe(key)
@@ -365,8 +382,8 @@ describe('试点 argv 白名单:只接受声明过的 flag 加 -f json', () => {
     }
   })
 
-  it('白名单**只作用于试点命令** —— 其余已放行命令(local-direct 三条)的 argv 形状不受影响', () => {
-    // 范围有意收窄:白名单只挂在试点成员上,贸然收紧会波及未审定过 argv 形状的命令。
+  it('白名单**只作用于浏览器分组的命令** —— 其余已放行命令(local-direct 三条)的 argv 形状不受影响', () => {
+    // 范围有意收窄:白名单只挂在浏览器分组的成员上,贸然收紧会波及未审定过 argv 形状的命令。
     // 这条同时是**误伤守卫**:白名单若漏挂成全局,这里会红。
     expect(policy.argvConstraintByKey.has('trae-cn/setup')).toBe(false)
     expect(validateStartRequest({
@@ -374,7 +391,7 @@ describe('试点 argv 白名单:只接受声明过的 flag 加 -f json', () => {
     }, policy).commandKey).toBe('trae-cn/setup')
   })
 
-  it('十五条试点命令、四条切换账号和三条点点(对话、停止、问小红书点点)都挂上了约束,且 flags 与位置参数数恰为各自 manifest 声明的', () => {
+  it('浏览器分组的每条命令(读取、登录与切换账号、点点、站点写操作、存到本机)都挂上了约束,且 flags 与位置参数数恰为各自 manifest 声明的', () => {
     const expected = new Map([
       ['xiaohongshu/whoami', [[], 0]],
       ['xiaohongshu/feed', [['--limit'], 0]],
@@ -398,6 +415,85 @@ describe('试点 argv 白名单:只接受声明过的 flag 加 -f json', () => {
       ['xiaohongshu-dot/chat', [['--conversation', '--timeout'], 1]],
       ['xiaohongshu-dot/stop', [[], 0]],
       ['xiaohongshu/ask', [['--source-limit', '--timeout'], 1]],
+      // X / YouTube / B站的其余命令(2026-12-02)
+      ['bilibili/comment', [['--execute', '--parent'], 2]],
+      ['bilibili/comments', [['--limit', '--parent', '--top'], 1]],
+      ['bilibili/creator-stats', [[], 1]],
+      ['bilibili/download', [['--force', '--output', '--page', '--quality'], 1]],
+      ['bilibili/dynamic', [['--limit'], 0]],
+      ['bilibili/favorite', [['--fid', '--limit', '--page'], 0]],
+      ['bilibili/feed', [['--limit', '--pages', '--type'], 1]],
+      ['bilibili/feed-detail', [[], 1]],
+      ['bilibili/follow', [[], 1]],
+      ['bilibili/following', [['--limit', '--page'], 1]],
+      ['bilibili/history', [['--limit'], 0]],
+      ['bilibili/login', [['--timeout'], 0]],
+      ['bilibili/me', [[], 0]],
+      ['bilibili/ranking', [['--limit'], 0]],
+      ['bilibili/search', [['--limit', '--page', '--type'], 1]],
+      ['bilibili/subtitle', [['--lang', '--page'], 1]],
+      ['bilibili/summary', [[], 1]],
+      ['bilibili/unfollow', [[], 1]],
+      ['bilibili/user-videos', [['--limit', '--order', '--page'], 1]],
+      ['bilibili/video', [['--page'], 1]],
+      ['twitter/accept', [['--max', '--timeout'], 1]],
+      ['twitter/article', [[], 1]],
+      ['twitter/block', [[], 1]],
+      ['twitter/bookmark', [[], 1]],
+      ['twitter/bookmark-folder', [['--limit', '--top-by-engagement'], 1]],
+      ['twitter/bookmark-folders', [[], 0]],
+      ['twitter/bookmarks', [['--all', '--limit', '--max-pages', '--output-file', '--resume-file', '--top-by-engagement'], 0]],
+      ['twitter/collection', [['--limit', '--page-delay', '--until'], 1]],
+      ['twitter/delete', [[], 1]],
+      ['twitter/device-follow', [['--limit', '--top-by-engagement'], 0]],
+      ['twitter/download', [['--limit', '--output', '--tweet-url'], 1]],
+      ['twitter/follow', [[], 1]],
+      ['twitter/follow-batch', [['--delay-ms'], 1]],
+      ['twitter/followers', [['--limit'], 1]],
+      ['twitter/following', [['--limit'], 1]],
+      ['twitter/hide-reply', [[], 1]],
+      ['twitter/like', [[], 1]],
+      ['twitter/likes', [['--all', '--limit', '--max-pages', '--output-file', '--resume-file', '--top-by-engagement'], 1]],
+      ['twitter/list-add', [[], 2]],
+      ['twitter/list-add-batch', [['--interval', '--timeout'], 2]],
+      ['twitter/list-create', [['--description', '--mode'], 1]],
+      ['twitter/list-delete', [['--confirm', '--timeout'], 1]],
+      ['twitter/list-remove', [[], 2]],
+      ['twitter/list-remove-batch', [['--interval', '--timeout'], 2]],
+      ['twitter/list-tweets', [['--limit', '--top-by-engagement'], 1]],
+      ['twitter/lists', [['--limit'], 0]],
+      ['twitter/login', [['--timeout'], 0]],
+      ['twitter/mute-word', [[], 1]],
+      ['twitter/notifications', [['--limit'], 0]],
+      ['twitter/post', [['--images'], 1]],
+      ['twitter/profile', [[], 1]],
+      ['twitter/quote', [['--image', '--image-url'], 2]],
+      ['twitter/reply', [['--image', '--image-url'], 2]],
+      ['twitter/reply-dm', [['--max', '--skip-replied', '--timeout'], 1]],
+      ['twitter/retweet', [[], 1]],
+      ['twitter/search', [['--exclude', '--filter', '--from', '--has', '--limit', '--product', '--top-by-engagement'], 1]],
+      ['twitter/thread', [['--limit', '--top-by-engagement'], 1]],
+      ['twitter/trending', [['--limit'], 0]],
+      ['twitter/tweets', [['--limit', '--page-delay', '--top-by-engagement'], 1]],
+      ['twitter/unblock', [[], 1]],
+      ['twitter/unbookmark', [[], 1]],
+      ['twitter/unfollow', [[], 1]],
+      ['twitter/unlike', [[], 1]],
+      ['twitter/unretweet', [[], 1]],
+      ['youtube/channel', [['--limit'], 1]],
+      ['youtube/comments', [['--limit'], 1]],
+      ['youtube/feed', [['--limit'], 0]],
+      ['youtube/history', [['--limit'], 0]],
+      ['youtube/like', [[], 1]],
+      ['youtube/login', [['--timeout'], 0]],
+      ['youtube/playlist', [['--limit'], 1]],
+      ['youtube/search', [['--limit', '--sort', '--type', '--upload'], 1]],
+      ['youtube/subscribe', [[], 1]],
+      ['youtube/transcript', [['--lang', '--mode'], 1]],
+      ['youtube/unlike', [[], 1]],
+      ['youtube/unsubscribe', [[], 1]],
+      ['youtube/video', [[], 1]],
+      ['youtube/watch-later', [['--limit'], 0]],
     ])
     expect([...policy.argvConstraintByKey.keys()].sort()).toEqual([...expected.keys()].sort())
     for (const [key, [flags, positionals]] of expected) {

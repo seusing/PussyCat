@@ -2,7 +2,7 @@
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { RunManager, RunManagerError } from './run-manager.mjs'
+import { opencliBrowserTimeoutSec, RunManager, RunManagerError } from './run-manager.mjs'
 
 class FakeChild extends EventEmitter {
   constructor() {
@@ -101,6 +101,21 @@ describe('RunManager', () => {
     child.stdout.write('[{"a":1}]')
     child.emit('close', 0, null)
     expect(finished).toEqual([{ req: request, event: expect.objectContaining({ runId: 'run-1', outcome: 'success', result: [{ a: 1 }] }) }])
+  })
+
+  it('gives OpenCLI a browser time limit 30s under the run budget, so OpenCLI times out first with its own message', () => {
+    const { calls, manager } = setup({ commandTimeoutMs: 90_000 })
+    manager.start(request)
+    manager.start({ ...request, runId: 'run-2', timeoutMs: 1_830_000 })
+    expect(calls[0][2].env.OPENCLI_BROWSER_COMMAND_TIMEOUT).toBe('60')
+    expect(calls[1][2].env.OPENCLI_BROWSER_COMMAND_TIMEOUT).toBe('1800')
+    expect(opencliBrowserTimeoutSec(10)).toBe(1)
+  })
+
+  it('runs OpenCLI in the given working directory, so relative paths in arguments resolve there', () => {
+    const { calls, manager } = setup({ cwd: 'C:\\Users\\me\\Downloads' })
+    manager.start(request)
+    expect(calls[0][2].cwd).toBe('C:\\Users\\me\\Downloads')
   })
 
   it('normalizes nonzero exit and invalid JSON to error done events', () => {
