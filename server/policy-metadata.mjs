@@ -499,7 +499,7 @@ export const REVIEWED_RECORDS = new Map([
   // 只放点点这一个标签;页面放久了会先刷新再问。
   // 问到找博主(小红书号)、我的点赞、我的收藏、现在用的是哪个账号时不问点点,在同一个标签里打开搜索结果页点「用户」分类、
   // 或打开本人主页的点赞 / 收藏页、各地区的发现页读页面状态(xiaohongshu-dot/dot-tools.js,与 liked / saved 命令同一套做法)。
-  // 点赞、收藏的问题另有要求(「关于排版的」「总结一下」)时,读出的最近 20 篇笔记链接连同问题发给点点作答。
+  // 点赞、收藏的问题另有要求(「关于排版的」「总结一下」)时,读出的最近 20 篇笔记(标题和链接)连同问题发给点点作答。
   // 大陆版和国际版都登录着时,用「登录信息」里显示的那个账号(宿主经 PUSSYCAT_XHS_REGION 传入,见 server/xhs-account.mjs)。
   ['xiaohongshu-dot/chat', {
     get reviewedAgainst() { return shapeOf('xiaohongshu-dot/chat') },

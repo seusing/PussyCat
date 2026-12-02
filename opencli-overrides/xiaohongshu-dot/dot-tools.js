@@ -2,7 +2,7 @@ import { AuthRequiredError, CommandExecutionError } from '@jackwener/opencli/err
 import {
     COLLECT_API_PATTERN, fetchXhsCollectionNotes, fetchXhsCollections, LIKE_API_PATTERN, LIKED_PROFILE_TAB, readXhsSelf, SAVED_PROFILE_TAB,
 } from '../xiaohongshu/collection-helpers.js';
-import { resolveXhsRegion, xhsIdToken, xhsRegionOrder } from '../xiaohongshu/region.js';
+import { resolveXhsRegion, xhsIdToken } from '../xiaohongshu/region.js';
 import { searchXhsUsers } from '../xiaohongshu/user-search-helpers.js';
 
 // 网页版点点只会搜笔记、总结笔记:不会搜用户,也看不到账号里的点赞和收藏(大陆站、国际版都一样)。
@@ -134,12 +134,16 @@ export function composeNotesAnswer(tool, rows) {
     };
 }
 
-/** 交给点点的提问:这批笔记的笔记页链接(点点按链接逐篇读),加上原问题。 */
+/**
+ * 交给点点的提问:这批笔记一行一篇,标题加笔记页链接,再接原问题。
+ * 点点多数时候按链接逐篇读;偶尔不打开链接、改去搜索,这时标题是它手上唯一的依据。
+ */
 export function composeNotesQuestion(tool, notes, question) {
     const scope = tool.collection
         ? `我收藏夹「${tool.collection}」里的 ${notes.length} 篇笔记`
         : `我最近${verbOf(tool)}的 ${notes.length} 篇笔记`;
-    return `下面是${scope}：\n${notes.map(exploreUrl).join('\n')}\n\n只根据上面这些笔记回答：${question}`;
+    const lines = notes.map((row) => [String(row.title || '').trim(), exploreUrl(row)].filter(Boolean).join(' '));
+    return `下面是${scope}：\n${lines.join('\n')}\n\n只根据上面这些笔记回答：${question}`;
 }
 
 // 比对时去掉空白、点点排版插的零宽字符(Cf),以及点点复述标题时常省掉的表情(So、Sk 和表情后的变体符 M)
@@ -169,13 +173,10 @@ export function composeCollectionsAnswer(rows) {
 const REGION_LABELS = { xiaohongshu: '大陆版', rednote: '国际版' };
 const describeAccount = ({ region, nickname, redId }) => `**${nickname || '没有昵称的账号'}**（${REGION_LABELS[region] ?? region}${redId ? `，小红书号 ${redId}` : ''}）`;
 
-/** 登录着的账号 → 回答正文。accounts 按爪爪选用的先后排,第一个就是现在用的。 */
-export function composeAccountAnswer(accounts) {
-    if (accounts.length === 0) return '小红书还没有登录：在 Chrome 里登录大陆版 xiaohongshu.com 或国际版 rednote.com 后再问。';
-    const [current, ...others] = accounts;
-    const lines = [`爪爪现在用的小红书账号是 ${describeAccount(current)}。`];
-    if (others.length) lines.push(`${others.map(describeAccount).join('、')}也登录着；两个都登录时，爪爪用「登录信息」里显示的那个。`);
-    return lines.join('\n\n');
+/** 爪爪现在用的账号(「登录信息」里显示的那个)→ 回答正文;没登录时 account 为 null。 */
+export function composeAccountAnswer(account) {
+    if (!account) return '小红书还没有登录：在 Chrome 里登录大陆版 xiaohongshu.com 或国际版 rednote.com 后再问。';
+    return `爪爪现在用的小红书账号是 ${describeAccount(account)}。`;
 }
 
 /** 按小红书号搜到的用户 → 回答正文。users 是 searchXhsUsers 的结果。 */
@@ -223,11 +224,10 @@ async function lookUp(page, tool) {
         return { answer: composeUserAnswer(tool.redId, await searchXhsUsers(page, tool.redId)), references: [], sourceTotal: SOURCES.user() };
     }
     if (tool.kind === 'account') {
-        const accounts = [];
-        for (const region of xhsRegionOrder()) {
-            if (await xhsIdToken(page, region)) accounts.push({ region: region.region, ...(await readXhsSelf(page, region)) });
-        }
-        return { answer: composeAccountAnswer(accounts), references: [], sourceTotal: SOURCES.account() };
+        // 只说「登录信息」里那个账号,也就是爪爪的命令用的那个;另一个地区登录着也不提
+        const current = await resolveXhsRegion(page);
+        const account = (await xhsIdToken(page, current)) ? { region: current.region, ...(await readXhsSelf(page, current)) } : null;
+        return { answer: composeAccountAnswer(account), references: [], sourceTotal: SOURCES.account() };
     }
     const self = await readXhsSelf(page, await resolveXhsRegion(page));
     const { userId } = self;

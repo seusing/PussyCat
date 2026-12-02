@@ -14,14 +14,12 @@ vi.mock('../xiaohongshu/collection-helpers.js', () => ({
     fetchXhsCollections: vi.fn(),
 }));
 vi.mock('../xiaohongshu/user-search-helpers.js', () => ({ searchXhsUsers: vi.fn() }));
-// 两个地区都登录着、「登录信息」里是国际版那个账号:国际版排第一
-const { REDNOTE, MAINLAND } = vi.hoisted(() => ({
+// 两个地区都登录着、「登录信息」里是国际版那个账号:爪爪选用国际版
+const { REDNOTE } = vi.hoisted(() => ({
     REDNOTE: { region: 'rednote', webHost: 'www.rednote.com' },
-    MAINLAND: { region: 'xiaohongshu', webHost: 'www.xiaohongshu.com' },
 }));
 vi.mock('../xiaohongshu/region.js', () => ({
     resolveXhsRegion: vi.fn(async () => REDNOTE),
-    xhsRegionOrder: vi.fn(() => [REDNOTE, MAINLAND]),
     xhsIdToken: vi.fn(async () => 'token'),
 }));
 
@@ -109,11 +107,11 @@ describe('回答怎么写', () => {
             .toBe(`收藏夹「旅行」里的 1 篇笔记：\n\n1. [标题1](${explore(1)}) · 作者1`);
     });
 
-    it('交给点点的提问:笔记页链接一行一个,再接原问题', () => {
-        expect(composeNotesQuestion({ kind: 'liked', count: 20, noteType: '' }, [note(1), note(2)], '我点赞的哪些讲排版'))
-            .toBe(`下面是我最近点赞的 2 篇笔记：\n${explore(1)}\n${explore(2)}\n\n只根据上面这些笔记回答：我点赞的哪些讲排版`);
+    it('交给点点的提问:一行一篇,标题加笔记页链接(点点没打开链接时也有标题可依),再接原问题', () => {
+        expect(composeNotesQuestion({ kind: 'liked', count: 20, noteType: '' }, [note(1), { ...note(2), title: '  ' }], '我点赞的哪些讲排版'))
+            .toBe(`下面是我最近点赞的 2 篇笔记：\n标题1 ${explore(1)}\n${explore(2)}\n\n只根据上面这些笔记回答：我点赞的哪些讲排版`);
         expect(composeNotesQuestion({ kind: 'saved', count: 20, noteType: '', collection: '旅行' }, [note(1)], '哪些讲日本'))
-            .toBe(`下面是我收藏夹「旅行」里的 1 篇笔记：\n${explore(1)}\n\n只根据上面这些笔记回答：哪些讲日本`);
+            .toBe(`下面是我收藏夹「旅行」里的 1 篇笔记：\n标题1 ${explore(1)}\n\n只根据上面这些笔记回答：哪些讲日本`);
     });
 
     it('点点回答里提到的笔记:认 id 前 8 位或完整标题(忽略空白、零宽字符和表情),按提到的先后排', () => {
@@ -149,28 +147,25 @@ describe('回答怎么写', () => {
 });
 
 describe('现在用的是哪个账号', () => {
-    it('现在用的排第一;另一个地区也登录着就一起说', () => {
-        expect(composeAccountAnswer([{ region: 'rednote', nickname: 'Sing.', redId: '27270862' }]))
+    it('只说「登录信息」里那个账号', () => {
+        expect(composeAccountAnswer({ region: 'rednote', nickname: 'Sing.', redId: '27270862' }))
             .toBe('爪爪现在用的小红书账号是 **Sing.**（国际版，小红书号 27270862）。');
-        expect(composeAccountAnswer([
-            { region: 'rednote', nickname: 'Sing.', redId: '27270862' },
-            { region: 'xiaohongshu', nickname: 'Lll', redId: '95831451165' },
-        ])).toBe('爪爪现在用的小红书账号是 **Sing.**（国际版，小红书号 27270862）。\n\n**Lll**（大陆版，小红书号 95831451165）也登录着；两个都登录时，爪爪用「登录信息」里显示的那个。');
-        expect(composeAccountAnswer([])).toContain('小红书还没有登录');
+        expect(composeAccountAnswer(null)).toContain('小红书还没有登录');
     });
 
-    it('按选用的先后读每个登录着的地区;没登录的地区跳过', async () => {
-        region.xhsIdToken.mockImplementation(async (_page, { region: name }) => (name === 'rednote' ? 'token' : ''));
+    it('两个地区都登录着也只读、只说爪爪选用的那个;它没登录就说没登录', async () => {
+        helpers.readXhsSelf.mockClear();
         const events = [];
         const result = await runDotTool({}, { kind: 'account' }, { emit: (event) => events.push(event) });
         expect(result.answer).toBe('爪爪现在用的小红书账号是 **Sing.**（国际版，小红书号 27270862）。');
         expect(result.sourceTotal).toBe('爪爪查了登录的账号');
         expect(events.map((event) => event.type)).toEqual(['start', 'status', 'delta', 'done']);
+        expect(helpers.readXhsSelf.mock.calls.map(([, item]) => item)).toEqual([REDNOTE]);
 
+        region.xhsIdToken.mockImplementation(async () => '');
+        const none = await runDotTool({}, { kind: 'account' }, { emit: () => {} });
+        expect(none.answer).toContain('小红书还没有登录');
         region.xhsIdToken.mockImplementation(async () => 'token');
-        const both = await runDotTool({}, { kind: 'account' }, { emit: () => {} });
-        expect(both.answer.startsWith('爪爪现在用的小红书账号是 **Sing.**')).toBe(true);
-        expect(both.answer).toContain('**Lll**（大陆版，小红书号 95831451165）也登录着');
     });
 });
 
