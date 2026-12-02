@@ -17,7 +17,8 @@ describe('点点的共用逻辑先看要不要爪爪自己查', () => {
 
         await expect(dotAnswer(page, { query: ' 我最近点赞的5个视频 ', conversation: 'c1' }, { emit })).resolves.toEqual(result);
         expect(matchDotTool).toHaveBeenLastCalledWith('我最近点赞的5个视频');
-        expect(runDotTool).toHaveBeenLastCalledWith(page, tool, expect.objectContaining({ conversation: 'c1' }));
+        // 另有要求时 dot-tools 经 ask 把读出的笔记交给点点
+        expect(runDotTool).toHaveBeenLastCalledWith(page, tool, expect.objectContaining({ conversation: 'c1', question: '我最近点赞的5个视频', ask: expect.any(Function) }));
         expect(page.goto).not.toHaveBeenCalled();
         expect(page.evaluate).not.toHaveBeenCalled();
 

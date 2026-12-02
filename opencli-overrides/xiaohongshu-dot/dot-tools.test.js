@@ -28,7 +28,9 @@ vi.mock('../xiaohongshu/region.js', () => ({
 const helpers = await import('../xiaohongshu/collection-helpers.js');
 const { searchXhsUsers } = await import('../xiaohongshu/user-search-helpers.js');
 const region = await import('../xiaohongshu/region.js');
-const { composeAccountAnswer, composeCollectionsAnswer, composeNotesAnswer, composeUserAnswer, matchDotTool, runDotTool } = await import('./dot-tools.js');
+const {
+    composeAccountAnswer, composeCollectionsAnswer, composeNotesAnswer, composeNotesQuestion, composeUserAnswer, matchDotTool, notesCitedIn, runDotTool,
+} = await import('./dot-tools.js');
 
 const note = (n, type = 'video') => ({
     rank: n, id: `6afe9e97000000002b01b0${String(n).padStart(2, '0')}`, title: `标题${n}`, author: `作者${n}`, likes: '1', type,
@@ -47,6 +49,14 @@ describe('matchDotTool', () => {
         ['我有几个收藏夹', { kind: 'collections' }],
         ['收藏夹「旅行」里有哪些视频', { kind: 'saved', count: 10, noteType: 'video', collection: '旅行' }],
         ['我最近点赞的 99 条笔记', { kind: 'liked', count: 30, noteType: '' }],
+        ['请告诉我最近点赞的5篇帖子是什么', { kind: 'liked', count: 5, noteType: '' }],
+        ['请问我最近点赞了哪些笔记？', { kind: 'liked', count: 10, noteType: '' }],
+        ['看看我最近收藏了什么', { kind: 'saved', count: 10, noteType: '' }],
+        // 另有要求:读出笔记交给点点
+        ['请你输出我最近点赞的关于排版相关帖子', { kind: 'liked', count: 10, noteType: '', topic: true }],
+        ['我点赞过的视频里有哪些是讲健身的', { kind: 'liked', count: 10, noteType: 'video', topic: true }],
+        ['总结一下我最近收藏的5篇笔记', { kind: 'saved', count: 5, noteType: '', topic: true }],
+        ['收藏夹「旅行」里有哪些讲日本的', { kind: 'saved', count: 10, noteType: '', collection: '旅行', topic: true }],
         ['你查看的当前账户是什么', { kind: 'account' }],
         ['现在登录的是哪个账号', { kind: 'account' }],
         ['我的小红书账号是什么', { kind: 'account' }],
@@ -97,6 +107,28 @@ describe('回答怎么写', () => {
         expect(composeNotesAnswer({ kind: 'saved', count: 5, noteType: '' }, []).answer).toBe('你还没有收藏过笔记。');
         expect(composeNotesAnswer({ kind: 'saved', count: 5, noteType: '', collection: '旅行' }, [note(1)]).answer)
             .toBe(`收藏夹「旅行」里的 1 篇笔记：\n\n1. [标题1](${explore(1)}) · 作者1`);
+    });
+
+    it('交给点点的提问:笔记页链接一行一个,再接原问题', () => {
+        expect(composeNotesQuestion({ kind: 'liked', count: 20, noteType: '' }, [note(1), note(2)], '我点赞的哪些讲排版'))
+            .toBe(`下面是我最近点赞的 2 篇笔记：\n${explore(1)}\n${explore(2)}\n\n只根据上面这些笔记回答：我点赞的哪些讲排版`);
+        expect(composeNotesQuestion({ kind: 'saved', count: 20, noteType: '', collection: '旅行' }, [note(1)], '哪些讲日本'))
+            .toBe(`下面是我收藏夹「旅行」里的 1 篇笔记：\n${explore(1)}\n\n只根据上面这些笔记回答：哪些讲日本`);
+    });
+
+    it('点点回答里提到的笔记:认 id 前 8 位或完整标题(忽略空白、零宽字符和表情),按提到的先后排', () => {
+        const rows = [
+            { ...note(1), id: '6831994e0000000022036eab', title: '排版的4大基本原则' },
+            { ...note(2), id: '68dbf9310000000004015b40', title: '夜游' },
+            { ...note(3), id: '6a2293f60000000036019438', title: '💡zine｜🛋️原创排版灵感' },
+            { ...note(4), id: '6b0f886a0000000020006c99', title: '高难度停车' },
+            { ...note(5), id: '68848afd0000000017033b5b', title: '我拿到了我的第一本摄影集🎞️' },
+        ];
+        const zw = String.fromCharCode(0x200b);
+        const answer = `${zw}**${zw}<u>zine｜原创排版灵感</u>${zw}**……排版的 4 大基本原则（6831994e）……夜游……${zw}**我拿到了我的第一本摄影集**`;
+        expect(notesCitedIn(answer, rows).map((row) => row.id))
+            .toEqual(['6a2293f60000000036019438', '6831994e0000000022036eab', '68848afd0000000017033b5b']);
+        expect(notesCitedIn('都和排版无关', rows)).toEqual([]);
     });
 
     it('收藏夹列表', () => {
@@ -157,6 +189,66 @@ describe('runDotTool', () => {
         expect(helpers.readXhsSelf).toHaveBeenLastCalledWith({}, REDNOTE);
         expect(result.answer.startsWith('最近 3 条点赞里只有 2 个视频：')).toBe(true);
         expect(result.references).toHaveLength(2);
+    });
+
+    describe('另有要求:读出笔记交给点点', () => {
+        // id 前 8 位各不相同,好按 id 认出点点提到的是哪篇
+        const own = (n, type) => ({ ...note(n, type), id: `${String(n).padStart(8, '0')}${'0'.repeat(16)}` });
+        const topic = { kind: 'liked', count: 10, noteType: '', topic: true };
+        const question = '我最近点赞的关于排版的帖子';
+        // 假的点点:按 askDot 的事件格式推进度、正文、它自己的引用和结束
+        const dotReplies = (answer, { interrupted = false } = {}) => vi.fn(async (_text, emit) => {
+            emit({ type: 'start', conversationId: 'remote-1', messageId: 'msg-1', region: 'rednote' });
+            emit({ type: 'status', text: '问题分析中' });
+            emit({ type: 'delta', text: answer });
+            emit({ type: 'references', items: [{ noteId: 'f'.repeat(24) }] });
+            emit({ type: 'done', sourceTotal: 'ai为你回答', interrupted, followUps: ['再推荐几篇'] });
+            return { answer, sourceTotal: 'ai为你回答', references: [], conversationId: 'remote-1', messageId: 'msg-1', region: 'rednote' };
+        });
+
+        it('读最近 20 条,连同原问题交给点点;过程和正文照推,出处和卡片换成被提到的笔记', async () => {
+            const rows = [own(1), own(2, 'normal'), own(3)];
+            helpers.fetchXhsCollectionNotes.mockResolvedValueOnce(rows);
+            const ask = dotReplies('讲排版的是第 3 篇（00000003）');
+            const events = [];
+            const result = await runDotTool({}, topic, { emit: (event) => events.push(event), conversation: 'conv-9', question, ask });
+
+            expect(helpers.fetchXhsCollectionNotes).toHaveBeenLastCalledWith({}, expect.objectContaining({ profileTab: 'liked', limit: 20 }));
+            expect(ask).toHaveBeenCalledWith(composeNotesQuestion(topic, rows, question), expect.any(Function));
+            const cards = composeNotesAnswer({ ...topic, count: 3 }, [rows[2]]).references;
+            const sourceTotal = '爪爪读了「Sing.」最近 3 条点赞交给点点';
+            expect(events).toEqual([
+                { type: 'start', conversationId: 'conv-9', messageId: '' },
+                { type: 'status', text: '读取你的点赞记录' },
+                { type: 'start', conversationId: 'remote-1', messageId: 'msg-1', region: 'rednote' },
+                { type: 'status', text: '问题分析中' },
+                { type: 'delta', text: '讲排版的是第 3 篇（00000003）' },
+                { type: 'references', items: cards },
+                { type: 'done', sourceTotal, interrupted: false, followUps: ['再推荐几篇'] },
+            ]);
+            expect(result).toEqual({
+                answer: '讲排版的是第 3 篇（00000003）', sourceTotal, references: cards, conversationId: 'remote-1', messageId: 'msg-1', region: 'rednote',
+            });
+        });
+
+        it('停止了就不出卡片', async () => {
+            helpers.fetchXhsCollectionNotes.mockResolvedValueOnce([own(1)]);
+            const events = [];
+            const result = await runDotTool({}, topic, { emit: (event) => events.push(event), question, ask: dotReplies('第 1 篇（00000001', { interrupted: true }) });
+            expect(events.map((event) => event.type)).not.toContain('references');
+            expect(events.at(-1)).toEqual({ type: 'done', sourceTotal: '爪爪读了「Sing.」最近 1 条点赞交给点点', interrupted: true, followUps: ['再推荐几篇'] });
+            expect(result.references).toEqual([]);
+        });
+
+        it('没有可读的笔记:照清单的写法说明,不问点点', async () => {
+            helpers.fetchXhsCollectionNotes.mockResolvedValueOnce([]);
+            const ask = vi.fn();
+            const events = [];
+            const result = await runDotTool({}, topic, { emit: (event) => events.push(event), question, ask });
+            expect(ask).not.toHaveBeenCalled();
+            expect(events.map((event) => event.type)).toEqual(['start', 'status', 'delta', 'done']);
+            expect(result).toMatchObject({ answer: '你还没有点赞过笔记。', sourceTotal: '爪爪查了「Sing.」的点赞' });
+        });
     });
 
     it('找博主走网页的用户搜索,没有引用卡片', async () => {

@@ -2,7 +2,7 @@
 import vm from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthRequiredError, CommandExecutionError, TimeoutError } from '@jackwener/opencli/errors';
-import { DOT_PAGES, STOP_JS, askDot, clampTimeout, dotAnswer, dotRegion, freshUrl, normalizeReferences } from './chat.js';
+import { DOT_PAGES, STOP_JS, askDot, clampTimeout, dotAnswer, dotRegion, freshUrl, normalizeReferences, noteLinksForDot } from './chat.js';
 
 const HOSTS = { xiaohongshu: 'www.xiaohongshu.com', rednote: 'www.rednote.com' };
 
@@ -371,6 +371,16 @@ describe('askDot', () => {
         expect(rows[0]).toMatchObject({ source_total_text: 'ai总结2篇笔记生成', source_count: 0 });
     });
 
+    it('从博主主页点开的笔记链接换成笔记页再发,参数原样保留', async () => {
+        const site = fakeSite({ onPoll: answerAtOnce });
+        const noteId = '6b0f886a0000000020006c99';
+        const query = `https://www.xiaohongshu.com/user/profile/64dc6bd4000000000100546d/${noteId}?xsec_token=ABem0%3D&xsec_source=pc_user，这篇讲了什么`;
+        await run(site.page, { query }).promise;
+        expect(site.store().sendMessage).toHaveBeenCalledWith(
+            'conv-1', `https://www.xiaohongshu.com/explore/${noteId}?xsec_token=ABem0%3D&xsec_source=pc_user，这篇讲了什么`, expect.anything(),
+        );
+    });
+
     it('点点给了「接着问」:随结束事件带出,字符串和对象条目都认,去重、最多 4 条', async () => {
         const site = fakeSite({
             references: [],
@@ -475,6 +485,14 @@ describe('normalizeReferences / clampTimeout', () => {
         expect(clampTimeout(30.7)).toBe(30);
         expect(clampTimeout(999)).toBe(180);
         expect(clampTimeout('x')).toBe(180);
+    });
+
+    it('noteLinksForDot:两个站的「主页/作者/笔记」链接都换成大陆站笔记页;只有作者的主页链接不动', () => {
+        const noteId = '6b0e5a9a000000001f03645b';
+        expect(noteLinksForDot(`看看 https://www.rednote.com/user/profile/5abb0a914eacab7520fc916f/${noteId}?xsec_token=AB 和 http://xiaohongshu.com/user/profile/u1/${noteId}`))
+            .toBe(`看看 https://www.xiaohongshu.com/explore/${noteId}?xsec_token=AB 和 https://www.xiaohongshu.com/explore/${noteId}`);
+        const author = 'https://www.xiaohongshu.com/user/profile/5abb0a914eacab7520fc916f?xsec_token=AB';
+        expect(noteLinksForDot(author)).toBe(author);
     });
 
     it('打开地址每次都带新参数,原有参数保留', () => {

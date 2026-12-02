@@ -394,16 +394,29 @@ export async function askDot(page, args, options = {}) {
     }];
 }
 
-async function runAsk(page, { query, conversation, timeout }, {
-    emit, referenceSize = 10, pollMs = POLL_MS, settleMs = 700, referenceRetryMs = 600, now = () => Date.now(),
-}) {
+// 从博主主页点开的笔记,地址是 /user/profile/<作者ID>/<笔记ID>;点点常把它当成用户主页、不去读笔记。
+// 换成笔记页 /explore/<笔记ID>,参数原样保留(xsec_token 两个站通用)
+const PROFILE_NOTE_LINK = /https?:\/\/(?:www\.)?(?:xiaohongshu|rednote)\.com\/user\/profile\/[0-9a-z]+\/([0-9a-f]{24})(?![0-9a-z])/gi;
+
+export function noteLinksForDot(text) {
+    return text.replace(PROFILE_NOTE_LINK, 'https://www.xiaohongshu.com/explore/$1');
+}
+
+async function runAsk(page, { query, conversation, timeout }, { emit, now = () => Date.now(), ...options }) {
     const prompt = String(query ?? '').trim();
     if (!prompt) throw new ArgumentError('query is required');
+    // 整条命令(含爪爪先读点赞、收藏)共用一个时限
+    const deadline = now() + clampTimeout(timeout) * 1000 - DEADLINE_MARGIN_MS;
+    const ask = (text, askEmit = emit) => askOnDotPage(page, { prompt: text, conversation, timeout, deadline }, { ...options, now, emit: askEmit });
     // 找博主、我的点赞、我的收藏:网页版点点答不了,爪爪自己查(dot-tools.js)
     const tool = matchDotTool(prompt);
-    if (tool) return runDotTool(page, tool, { emit, conversation });
-    const deadline = now() + clampTimeout(timeout) * 1000 - DEADLINE_MARGIN_MS;
+    if (tool) return runDotTool(page, tool, { emit, conversation, question: prompt, ask });
+    return ask(noteLinksForDot(prompt));
+}
 
+async function askOnDotPage(page, { prompt, conversation, timeout, deadline }, {
+    emit, now, referenceSize = 10, pollMs = POLL_MS, settleMs = 700, referenceRetryMs = 600,
+}) {
     const region = await dotRegion(page);
     if (!region) throw new AuthRequiredError('www.xiaohongshu.com', NOT_LOGGED_IN);
     await openDotPage(page, region, { settleMs });
