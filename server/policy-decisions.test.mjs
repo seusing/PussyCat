@@ -61,9 +61,9 @@ describe('准入算法', () => {
     expect(decisions.size).toBe(snapshot.commands.length)
   })
 
-  it('可执行面 = 三条 local-direct + 十五条试点 + 四条切换账号 + 两条点点对话,且全部是 ready', () => {
+  it('可执行面 = 三条 local-direct + 十五条试点 + 四条切换账号 + 三条点点(对话、停止、问小红书点点),且全部是 ready', () => {
     const runnable = [...decisions.values()].filter((d) => d.state === 'ready' || d.state === 'acknowledgement-required')
-    expect(runnable.length).toBe(3 + 15 + 4 + 2)
+    expect(runnable.length).toBe(3 + 15 + 4 + 3)
     expect(runnable.every((d) => d.state === 'ready')).toBe(true)
   })
 

@@ -390,6 +390,8 @@ export const REVIEWED_RECORDS = new Map([
   // 国际版 www.rednote.com/explore)调页面点点会话模块的 createConversation / sendMessage / interruptCurrentMessage,
   // 请求和签名都由页面自己发出、生成,不碰网络层。站点 key 单独成 xiaohongshu-dot,浏览器会话 site:xiaohongshu-dot
   // 只放点点这一个标签;页面放久了会先刷新再问。
+  // 问到找博主(小红书号)、我的点赞、我的收藏时不问点点,在同一个标签里打开搜索结果页点「用户」分类、
+  // 或打开本人主页的点赞 / 收藏页读页面状态(xiaohongshu-dot/dot-tools.js,与 liked / saved 命令同一套做法)。
   ['xiaohongshu-dot/chat', {
     get reviewedAgainst() { return shapeOf('xiaohongshu-dot/chat') },
     // 命令内最多等 180s(chat.js 的 MAX_TIMEOUT_SECONDS),Host 留 30s 收尾。
@@ -405,6 +407,24 @@ export const REVIEWED_RECORDS = new Map([
       credentialFlow: 'consume',
       // siteSession:'persistent' → 共享会话 site:xiaohongshu-dot + keepTab=true,点点页面常驻以接续多轮对话。
       residues: ['persistent-session'],
+    },
+  }],
+  // 问小红书点点(opencli-overrides/xiaohongshu/ask.js 换掉了上游只走大陆站的版本):和点点对话同一套做法
+  // (xiaohongshu-dot/chat-helpers.js),账号登在哪边就在哪边的网页里问;用默认的 site:xiaohongshu 会话,不常驻标签。
+  // 找博主、我的点赞、我的收藏同样由爪爪自己在网页里查(见上面 xiaohongshu-dot/chat 的说明)。
+  ['xiaohongshu/ask', {
+    get reviewedAgainst() { return shapeOf('xiaohongshu/ask') },
+    // 命令内 --timeout 最多 180s(ask.js 的 parseAskTimeout),Host 留 30s 收尾。
+    commandTimeoutMs: 210_000,
+    metadata: {
+      executionPath: 'browser-bridge',
+      authorities: ['browser-profile', 'public-network'],
+      // 回答可能涉及本人账号的数据,按个人信息算。
+      exposure: 'personal',
+      // 提问会存进点点那边的会话记录。
+      effects: ['remote-write'],
+      credentialFlow: 'consume',
+      residues: [],
     },
   }],
   ['xiaohongshu-dot/stop', {
@@ -454,7 +474,7 @@ export const BROWSER_ACCOUNT_SWITCH = new Set([
 ])
 
 /**
- * browser-dot-chat 的显式成员集:爪爪原生的点点对话(提问 + 停止生成)。
+ * browser-dot-chat 的显式成员集:爪爪原生的点点对话(提问 + 停止生成)和问小红书点点(ask)。
  * 单独成组,因为它要 effects 'remote-write'(提问会存进点点的会话记录),别的浏览器分组都只收 []。
  */
-export const BROWSER_DOT_CHAT = new Set(['xiaohongshu-dot/chat', 'xiaohongshu-dot/stop'])
+export const BROWSER_DOT_CHAT = new Set(['xiaohongshu-dot/chat', 'xiaohongshu-dot/stop', 'xiaohongshu/ask'])

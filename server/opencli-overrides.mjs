@@ -18,11 +18,17 @@ const FILES = [
   'xiaohongshu/note.js',
   'xiaohongshu/comments.js',
   'xiaohongshu/download.js',
+  // 问小红书点点:换成按账号选站的版本,和点点对话共用 xiaohongshu-dot/chat-helpers.js
+  'xiaohongshu/ask.js',
   '_shared/account-switch.js',
   'xiaohongshu/switch-account.js',
   'bilibili/switch-account.js',
   'twitter/switch-account.js',
   'youtube/switch-account.js',
+  // 点点答不了的找博主、我的点赞、我的收藏,爪爪自己查
+  'xiaohongshu/user-search-helpers.js',
+  'xiaohongshu-dot/dot-tools.js',
+  'xiaohongshu-dot/chat-helpers.js',
   'xiaohongshu-dot/chat.js',
 ]
 

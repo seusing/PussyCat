@@ -24,7 +24,8 @@ function useNarrow(ref: RefObject<HTMLElement>): boolean {
   return narrow
 }
 
-export function DotChatPanel() {
+/** baseUrl:本地服务地址(引用笔记的配图经它取回);演示模式不传。 */
+export function DotChatPanel({ baseUrl }: { baseUrl?: string } = {}) {
   const turns = useActiveTurns()
   const activeId = useDotChat((state) => state.activeId)
   const busy = useDotChat((state) => state.activeRunId !== null)
@@ -99,6 +100,7 @@ export function DotChatPanel() {
                 busy={busy}
                 onRegenerate={regenerate}
                 onAsk={askNow}
+                baseUrl={baseUrl}
               />
             ))}
         </div>

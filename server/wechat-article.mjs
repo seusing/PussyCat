@@ -1,6 +1,6 @@
 // 公众号单篇文章的抓取。宿主直接取公开文章页,渲染进程不直连微信:应用 CSP 只放行
 // 'self' 与 127.0.0.1,而且微信对不带浏览器 UA 的请求会重定向到验证页。
-import { fetch as undiciFetch, ProxyAgent } from 'undici'
+import { proxyFetch } from './proxy-fetch.mjs'
 
 const ARTICLE_HOST = 'mp.weixin.qq.com'
 const IMAGE_HOSTS = ['mmbiz.qpic.cn', 'mmbiz.qlogo.cn', 'mmecoa.qpic.cn']
@@ -30,36 +30,6 @@ const invalidUrl = () => new WechatArticleError(400, 'invalid-url', '不是公�
 const verificationRequired = () => new WechatArticleError(429, 'verification-required', '微信要求验证，暂时抓不到文章')
 const unavailable = () => new WechatArticleError(404, 'unavailable', '文章已删除或不可访问')
 const network = () => new WechatArticleError(502, 'network', '网络错误')
-
-let proxyAgent
-let proxyUrl
-
-function resetProxyAgent() {
-  const agent = proxyAgent
-  proxyAgent = undefined
-  proxyUrl = undefined
-  try {
-    agent?.destroy?.()?.catch?.(() => {})
-  } catch {
-    // 清理失败不能连累下一次请求。
-  }
-}
-
-function defaultFetch(url, init = {}) {
-  const proxy = process.env.HTTPS_PROXY || process.env.https_proxy
-    || process.env.HTTP_PROXY || process.env.http_proxy
-  if (!proxy) return undiciFetch(url, init)
-  if (!proxyAgent || proxyUrl !== proxy) {
-    resetProxyAgent()
-    proxyAgent = new ProxyAgent(proxy)
-    proxyUrl = proxy
-  }
-  const dispatcher = proxyAgent
-  return undiciFetch(url, { ...init, dispatcher }).catch((error) => {
-    if (proxyAgent === dispatcher) resetProxyAgent()
-    throw error
-  })
-}
 
 // 只认 https://mp.weixin.qq.com/s/<id> 与带 __biz/mid/idx/sn 的长链接。
 function articleUrl(value) {
@@ -92,7 +62,7 @@ async function readBody(response) {
   return Buffer.concat(chunks).toString('utf8')
 }
 
-export async function fetchWechatArticle(value, { fetchImpl = defaultFetch } = {}) {
+export async function fetchWechatArticle(value, { fetchImpl = proxyFetch } = {}) {
   let current = articleUrl(value)
   if (!current) throw invalidUrl()
   const signal = AbortSignal.timeout(TIMEOUT_MS)
@@ -123,7 +93,7 @@ export async function fetchWechatArticle(value, { fetchImpl = defaultFetch } = {
 }
 
 // 文章里的图片只放行微信自己的图床,否则这个端点就成了任意地址的代理。
-export async function requestArticleImage(value, { fetchImpl = defaultFetch } = {}) {
+export async function requestArticleImage(value, { fetchImpl = proxyFetch } = {}) {
   let remote
   try { remote = new URL(value) } catch { throw new WechatArticleError(400, 'article-image-url-invalid', '文章图片地址无效') }
   if (!['http:', 'https:'].includes(remote.protocol) || !IMAGE_HOSTS.includes(remote.hostname)) {

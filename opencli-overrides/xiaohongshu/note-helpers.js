@@ -4,6 +4,18 @@ import { XHS_REGIONS, regionOfHost, withXhsHost } from './region.js';
 
 /** Side-effect-free helpers shared by xiaohongshu note and comments commands. */
 /** Extract a bare note ID from a full URL or raw ID string. */
+// 笔记图片在小红书图床上的 id。页面给的地址有两种:签名地址 /<时间>/<签名>/<id>!<样式>,和公开地址 /<id>?<参数>;
+// id 本身可能带一级目录(spectrum/…、notes_pre_post/…)。认不出返回空串。
+const IMAGE_FILE_ID = /^[A-Za-z0-9][A-Za-z0-9_/-]{9,119}$/;
+export function xhsImageFileId(value) {
+    let url;
+    try { url = new URL(String(value ?? '')); } catch { return ''; }
+    const parts = url.pathname.split('/').filter(Boolean);
+    const signed = parts.length > 2 && /^\d{8,14}$/.test(parts[0]) && /^[0-9a-f]{32}$/i.test(parts[1]);
+    const id = (signed ? parts.slice(2) : parts).join('/').split('!')[0];
+    return IMAGE_FILE_ID.test(id) ? id : '';
+}
+
 export function parseNoteId(input) {
     const trimmed = input.trim();
     const match = trimmed.match(/\/(?:explore|note|search_result|discovery\/item)\/([a-f0-9]+)|\/user\/profile\/[^/?#]+\/([a-f0-9]+)/i);

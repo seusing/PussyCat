@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ArgumentError, CommandExecutionError } from '@jackwener/opencli/errors';
-import { resolveXhsNoteLink } from './note-helpers.js';
+import { resolveXhsNoteLink, xhsImageFileId } from './note-helpers.js';
 import { findXhsLink, isXhsShortLink } from './short-link.js';
 
 const SHORT_LINK = 'http://xhslink.cn/o/7W0JZAPJ1mX';
@@ -165,5 +165,18 @@ describe('resolveXhsNoteLink', () => {
         expect(error.message).toContain('短链接');
         expect(error.message).toContain(SHORT_LINK);
         expect(error.message).toContain('fetch failed');
+    });
+});
+
+describe('xhsImageFileId', () => {
+    it.each([
+        ['http://sns-webpic-qc.xhscdn.com/202612011724/86e549bcec8c6fc5100f5b1d47028913/1040g00831vnnipi82i4g5o9c1sqg84h!nd_dft_wlteh_webp_3', '1040g00831vnnipi82i4g5o9c1sqg84h'],
+        ['http://sns-webpic-qc.xhscdn.com/202612011724/86e549bcec8c6fc5100f5b1d47028913/spectrum/1040g0k031abcdefghij!nd_dft', 'spectrum/1040g0k031abcdefghij'],
+        ['https://sns-note-i4.xhscdn.com/1040g2sg31sd47j98lke05n9dg6qlmt5sus1h7s0?imageView2/2/w/400', '1040g2sg31sd47j98lke05n9dg6qlmt5sus1h7s0'],
+        ['https://ci.xiaohongshu.com/1040g2sg31sd47j98lke05n9dg6qlmt5sus1h7s0', '1040g2sg31sd47j98lke05n9dg6qlmt5sus1h7s0'],
+        ['not a url', ''],
+        ['https://ci.xiaohongshu.com/short', ''],
+    ])('%s → %s', (url, fileId) => {
+        expect(xhsImageFileId(url)).toBe(fileId);
     });
 });

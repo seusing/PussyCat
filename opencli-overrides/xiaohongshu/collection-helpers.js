@@ -1,5 +1,6 @@
 import { ArgumentError, AuthRequiredError, CommandExecutionError } from '@jackwener/opencli/errors';
 import { resolveXhsProfileTarget } from './short-link.js';
+import { xhsImageFileId } from './note-helpers.js';
 import { resolveXhsRegion } from './region.js';
 
 // 页面在账号所在地区的网页版(大陆版或国际版 rednote)里打开;输出的链接一律写成 www.xiaohongshu.com。
@@ -71,6 +72,12 @@ export function mapCollectionNote(entry, options = {}) {
     const xsecToken = toCleanString(entry.xsec_token ?? entry.xsecToken ?? noteCard.xsec_token ?? noteCard.xsecToken);
     if (!xsecToken) return null;
     const interact = noteCard.interact_info ?? noteCard.interactInfo ?? entry.interact_info ?? entry.interactInfo ?? {};
+    // 封面:图床 id + 原图宽高(点点的笔记卡片按宽高留位置);没有就不带
+    const coverData = noteCard.cover ?? entry.cover ?? {};
+    const coverFileId = xhsImageFileId(coverData.url_default ?? coverData.urlDefault ?? coverData.url_pre ?? coverData.urlPre ?? coverData.info_list?.[0]?.url ?? coverData.infoList?.[0]?.url);
+    const coverWidth = Number(coverData.width);
+    const coverHeight = Number(coverData.height);
+    const cover = coverFileId && coverWidth > 0 && coverHeight > 0 ? { fileId: coverFileId, width: coverWidth, height: coverHeight } : null;
     const url = userId
         ? buildXhsNoteUrl(userId, noteId, xsecToken)
         : `https://www.xiaohongshu.com/explore/${encodeURIComponent(noteId)}?xsec_token=${encodeURIComponent(xsecToken)}&xsec_source=pc_user`;
@@ -81,6 +88,7 @@ export function mapCollectionNote(entry, options = {}) {
         likes: toCleanString(interact.liked_count ?? interact.likedCount ?? 0) || '0',
         type: toCleanString(noteCard.type ?? entry.type),
         url,
+        ...(cover ? { cover } : {}),
     };
 }
 

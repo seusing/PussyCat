@@ -122,6 +122,19 @@ describe('wechat article routes', () => {
     expect(wechatArticle.requestArticleImage).toHaveBeenCalledWith('https://mmbiz.qpic.cn/a.jpg')
   })
 
+  it('serves 小红书 images through their own allowlisted proxy', async () => {
+    const xhsImage = { requestXhsImage: vi.fn(async () => new Response('note-image', { status: 200, headers: { 'content-type': 'image/webp' } })) }
+    const { baseUrl } = await setup({ xhsImage })
+    const remote = 'https://ci.xiaohongshu.com/1040g2sg31sd47j98lke05n9dg6qlmt5sus1h7s0?imageView2/2/w/400/format/webp'
+
+    const image = await fetch(`${baseUrl}/xhs-image?url=${encodeURIComponent(remote)}`, { headers: { Origin: origin } })
+    expect(image.headers.get('content-type')).toBe('image/webp')
+    expect(await image.text()).toBe('note-image')
+    expect(xhsImage.requestXhsImage).toHaveBeenCalledWith(remote)
+    const anonymous = await fetch(`${baseUrl}/xhs-image?url=${encodeURIComponent(remote)}`)
+    expect(anonymous.status).toBe(403)
+  })
+
   it('rejects requests from origins that are not allowed', async () => {
     const wechatArticle = { fetchWechatArticle: vi.fn(), requestArticleImage: vi.fn() }
     const { baseUrl } = await setup({ wechatArticle })
@@ -743,16 +756,16 @@ describe('/start 状态码表逐格(HTTP 层)', () => {
     expect(await res.json()).toEqual({ runId: 'r-ready-1' })
   })
 
-  // 2026-10-29 起运行前不再确认:全部二十四条审定命令不带 acknowledgement 也受理。
+  // 2026-10-29 起运行前不再确认:全部二十五条审定命令不带 acknowledgement 也受理。
   // 浏览器预检注入假实现,绝不碰本机真实的 daemon。
-  it('202:全部二十四条审定命令不带 acknowledgement 也受理', async () => {
+  it('202:全部二十五条审定命令不带 acknowledgement 也受理', async () => {
     const browserBridgeRepair = vi.fn(async () => ({ steps: [], alreadyOk: true }))
     const { baseUrl } = await setup({
       policy: realPolicy,
       browserBridgeRepair,
       runManagerOptions: { spawnImpl: () => new FakeChild(), commandTimeoutMs: 60_000, maxConcurrentRuns: 50 },
     })
-    expect(realPolicy.allowedCommands.size).toBe(24)
+    expect(realPolicy.allowedCommands.size).toBe(25)
     let index = 0
     for (const commandKey of realPolicy.allowedCommands) {
       index += 1

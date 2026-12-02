@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dotChatRunId, dotStopRunId, isDotRunId, isDotStopRunId, parseDotLine } from './dotProtocol'
+import { dotChatRunId, dotStopRunId, isDotRunId, isDotStopRunId, parseDotLine, parseDotReference } from './dotProtocol'
 
 const line = (event: Record<string, unknown>) => `@@zz-dot ${JSON.stringify(event)}`
 
@@ -36,6 +36,37 @@ describe('parseDotLine', () => {
       items: [good, { ...good, noteId: 'bad' }, { ...good, url: 'javascript:alert(1)' }, null, { ...good, noteType: 'weird' }],
     }))
     expect(parsed).toEqual({ type: 'references', items: [good, { ...good, noteType: '' }] })
+  })
+})
+
+describe('parseDotReference', () => {
+  const base = { noteId: '69bbe9d8000000001a02e786', title: 't', author: 'a', noteType: 'video', url: 'https://www.xiaohongshu.com/explore/69bbe9d8000000001a02e786', quote: 'q' }
+
+  it('全文、配图、头像、赞数、时间有就留下;配图只收图床 id 合规、宽高为正的', () => {
+    expect(parseDotReference({
+      ...base,
+      content: '正文',
+      images: [
+        { fileId: '1040g2sg31sd47j98lke05n9dg6qlmt5sus1h7s0', width: 1080, height: 1440 },
+        { fileId: '../etc/passwd', width: 1, height: 1 },
+        { fileId: '1040g2sg31sd47j98lke05n9dg6qlmt5sus1h7s1', width: 0, height: 10 },
+      ],
+      avatar: 'https://sns-avatar-qc.xhscdn.com/avatar/x',
+      likes: '102',
+      time: '3天前',
+    })).toEqual({
+      ...base,
+      content: '正文',
+      images: [{ fileId: '1040g2sg31sd47j98lke05n9dg6qlmt5sus1h7s0', width: 1080, height: 1440 }],
+      avatar: 'https://sns-avatar-qc.xhscdn.com/avatar/x',
+      likes: '102',
+      time: '3天前',
+    })
+  })
+
+  it('旧记录没有这些字段照样读;不是 https 的头像不要', () => {
+    expect(parseDotReference(base)).toEqual(base)
+    expect(parseDotReference({ ...base, avatar: 'http://sns-avatar-qc.xhscdn.com/avatar/x', images: 'x' })).toEqual(base)
   })
 })
 

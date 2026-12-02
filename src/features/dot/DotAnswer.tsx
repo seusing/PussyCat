@@ -7,7 +7,8 @@ import { RotateCcw } from 'lucide'
 import { CopyButton } from '../../components/CopyButton'
 import { IconActionButton } from '../../components/IconActionButton'
 import { DotInsights } from './DotInsights'
-import { DotAvatar, DotSourceCards, DotSourcesToggle } from './DotSources'
+import { DotAvatar } from './DotAvatar'
+import { DotSourceCards, DotSourcesToggle } from './DotSources'
 import { DotThinking } from './DotThinking'
 import { prepareDotMarkdown } from './dotAnswerText'
 import type { DotTurn } from './dotChatStore'
@@ -69,13 +70,15 @@ function DotFollowUps({ items, disabled, onAsk }: { items: string[]; disabled: b
   )
 }
 
-export function DotAnswer({ turn, isLast, busy, onRegenerate, onAsk }: {
+export function DotAnswer({ turn, isLast, busy, onRegenerate, onAsk, baseUrl }: {
   turn: DotTurn
   isLast: boolean
   /** 点点正在回答(这一问或别的对话里的一问) */
   busy: boolean
   onRegenerate: () => void
   onAsk: (question: string) => void
+  /** 本地服务地址:引用笔记的配图、头像经它取回;演示模式没有 */
+  baseUrl?: string
 }) {
   const live = turn.state === 'waiting' || turn.state === 'streaming'
   const shown = useTypewriter(turn.answer, live, turn.state === 'stopped' || turn.state === 'error')
@@ -125,7 +128,7 @@ export function DotAnswer({ turn, isLast, busy, onRegenerate, onAsk }: {
             )}
           </div>
         )}
-        {!live && hasReferences && <DotSourceCards references={turn.references} open={sourcesOpen} />}
+        {!live && hasReferences && <DotSourceCards references={turn.references} open={sourcesOpen} baseUrl={baseUrl} />}
         {isLast && turn.state === 'done' && turn.followUps.length > 0 && (
           <DotFollowUps items={turn.followUps} disabled={busy} onAsk={onAsk} />
         )}

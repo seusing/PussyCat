@@ -10,6 +10,7 @@ import {
   buildProfileCollectionUrl,
   buildCollectionStateJs,
   fetchXhsCollectionNotes,
+  mapCollectionNote,
   resolveXhsUserId,
 } from './collection-helpers.js';
 import './collections.js';
@@ -172,4 +173,16 @@ describe('xiaohongshu read-only collection adapter', () => {
     }
     expect(page.goto).not.toHaveBeenCalled();
   });
+});
+
+describe('mapCollectionNote 封面', () => {
+    it('有封面就带上图床 id 和原图宽高;没有就不出现 cover', () => {
+        const entry = {
+            note_id: '6afe9e97000000002b01b017', xsec_token: 'AB1', type: 'video', display_title: '标题',
+            user: { user_id: '611d0099000000002002cdbd', nickname: '作者' }, interact_info: { liked_count: '12' },
+            cover: { width: 1920, height: 2560, url_default: 'http://sns-webpic-qc.xhscdn.com/202612011724/86e549bcec8c6fc5100f5b1d47028913/1040g00831vnnipi82i4g5o9c1sqg84h!nd_dft_wlteh_webp_3' },
+        };
+        expect(mapCollectionNote(entry)).toMatchObject({ id: '6afe9e97000000002b01b017', cover: { fileId: '1040g00831vnnipi82i4g5o9c1sqg84h', width: 1920, height: 2560 } });
+        expect(mapCollectionNote({ ...entry, cover: undefined })).not.toHaveProperty('cover');
+    });
 });

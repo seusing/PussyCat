@@ -18,6 +18,7 @@ import { VkSidecarError } from './vk-sidecar.mjs'
 import { VkRuntimeError } from './vk-runtime.mjs'
 import { VkCapabilityPackError, getCapabilityPack, projectCapabilityPacks } from './vk-capability-packs.mjs'
 import { WechatArticleError, fetchWechatArticle, requestArticleImage } from './wechat-article.mjs'
+import { XhsImageError, requestXhsImage } from './xhs-image.mjs'
 import { checkOpencliRelease } from './opencli-release.mjs'
 import { OpencliUpdateError, createOpencliUpdate } from './opencli-update.mjs'
 import { DocumentStoreError } from './json-document-store.mjs'
@@ -243,6 +244,7 @@ export function createHostServer({
   inspirationStore = null,
   dotHistoryStore = null,
   wechatArticle = { fetchWechatArticle, requestArticleImage },
+  xhsImage = { requestXhsImage },
 } = {}) {
   if (!policy) throw new Error('policy is required')
   const activePolicy = () => catalogService?.current()?.policy ?? policy
@@ -594,6 +596,18 @@ export function createHostServer({
         return
       }
 
+      // 点点引用的笔记配图、作者头像(只放行小红书图床)
+      if (url.pathname === '/xhs-image' && request.method === 'GET') {
+        const upstream = await xhsImage.requestXhsImage(url.searchParams.get('url') ?? '')
+        const buffer = Buffer.from(await upstream.arrayBuffer())
+        response.writeHead(upstream.status, {
+          'Content-Type': upstream.headers.get('content-type') ?? 'application/octet-stream',
+          'Cache-Control': 'private, max-age=3600',
+        })
+        response.end(buffer)
+        return
+      }
+
       if (url.pathname === '/vk/v1/runtime/status' && request.method === 'GET') {
         writeJson(response, 200, vkRuntime ? vkRuntime.status() : {
           state: 'not-available', version: null, reasonCode: 'bundle-missing',
@@ -754,6 +768,7 @@ export function createHostServer({
           || error instanceof VkRuntimeError
           || error instanceof VkCapabilityPackError
           || error instanceof WechatArticleError
+          || error instanceof XhsImageError
           || error instanceof DocumentStoreError
           || error instanceof OpencliUpdateError
           ? error.statusCode

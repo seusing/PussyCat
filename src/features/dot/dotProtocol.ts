@@ -8,6 +8,9 @@ export const DOT_STOP_COMMAND = 'xiaohongshu-dot/stop'
 const CHAT_RUN_PREFIX = 'dot-chat:'
 const STOP_RUN_PREFIX = 'dot-stop:'
 
+/** 笔记配图:小红书图床上的 id 和原图宽高(地址按要的尺寸现拼,见 dotImages.ts) */
+export type DotNoteImage = { fileId: string; width: number; height: number }
+
 export type DotReference = {
   noteId: string
   title: string
@@ -15,6 +18,13 @@ export type DotReference = {
   noteType: 'video' | 'normal' | ''
   url: string
   quote: string
+  /** 以下几项点点给的引用里有;旧记录、点赞和收藏读回来的笔记可能没有 */
+  content?: string
+  images?: DotNoteImage[]
+  /** 作者头像(https) */
+  avatar?: string
+  likes?: string
+  time?: string
 }
 
 export type DotEvent =
@@ -41,6 +51,21 @@ export function parseFollowUps(value: unknown): string[] {
   return [...new Set(items)].slice(0, 4)
 }
 
+const IMAGE_FILE_ID = /^[A-Za-z0-9][A-Za-z0-9_/-]{9,119}$/
+const MAX_IMAGES = 18
+
+function parseNoteImages(value: unknown): DotNoteImage[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap((entry): DotNoteImage[] => {
+    if (!entry || typeof entry !== 'object') return []
+    const image = entry as Record<string, unknown>
+    const fileId = text(image.fileId)
+    const width = Number(image.width)
+    const height = Number(image.height)
+    return IMAGE_FILE_ID.test(fileId) && width > 0 && height > 0 ? [{ fileId, width, height }] : []
+  }).slice(0, MAX_IMAGES)
+}
+
 /** 一篇引用笔记;认不出笔记 id 或链接不是 https 的返回 null。读回存档时也用它。 */
 export function parseDotReference(value: unknown): DotReference | null {
   if (!value || typeof value !== 'object') return null
@@ -48,6 +73,11 @@ export function parseDotReference(value: unknown): DotReference | null {
   const noteId = text(item.noteId)
   const url = text(item.url)
   if (!/^[0-9a-f]{24}$/i.test(noteId) || !url.startsWith('https://')) return null
+  const content = text(item.content).slice(0, 4000)
+  const images = parseNoteImages(item.images)
+  const avatar = text(item.avatar)
+  const likes = text(item.likes).trim().slice(0, 16)
+  const time = text(item.time).trim().slice(0, 24)
   return {
     noteId,
     title: text(item.title),
@@ -55,6 +85,11 @@ export function parseDotReference(value: unknown): DotReference | null {
     noteType: item.noteType === 'video' || item.noteType === 'normal' ? item.noteType : '',
     url,
     quote: text(item.quote),
+    ...(content ? { content } : {}),
+    ...(images.length ? { images } : {}),
+    ...(avatar.startsWith('https://') ? { avatar } : {}),
+    ...(likes ? { likes } : {}),
+    ...(time ? { time } : {}),
   }
 }
 

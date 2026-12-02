@@ -1,0 +1,190 @@
+import { AuthRequiredError, CommandExecutionError } from '@jackwener/opencli/errors';
+import {
+    COLLECT_API_PATTERN, fetchXhsCollectionNotes, fetchXhsCollections, LIKE_API_PATTERN, LIKED_PROFILE_TAB, resolveXhsUserId, SAVED_PROFILE_TAB,
+} from '../xiaohongshu/collection-helpers.js';
+import { resolveXhsRegion } from '../xiaohongshu/region.js';
+import { searchXhsUsers } from '../xiaohongshu/user-search-helpers.js';
+
+// 网页版点点只会搜笔记、总结笔记:不会搜用户,也看不到账号里的点赞和收藏(大陆站、国际版都一样)。
+// 问到这几类时爪爪自己去小红书网页里查(和「点赞」「收藏」命令同一套做法、用户搜索走网页自己的搜索页),
+// 把结果写成一段回答,照点点回答的事件格式推给对话窗口。认不准的问题照常交给点点。
+
+const DEFAULT_COUNT = 10;
+const MAX_COUNT = 30;
+const CN_DIGITS = { 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+
+function parseCount(text) {
+    if (/^\d+$/.test(text)) return Number(text);
+    const tens = /^([一二两三四五六七八九])?十([一二三四五六七八九])?$/.exec(text);
+    if (tens) return (tens[1] ? CN_DIGITS[tens[1]] : 1) * 10 + (tens[2] ? CN_DIGITS[tens[2]] : 0);
+    return CN_DIGITS[text] ?? NaN;
+}
+
+const COUNT = /(\d{1,3}|[一二两三四五六七八九十]{1,3})\s*(?:个|条|篇|部)/;
+// 要的是一份清单:问「哪些、什么、最近、几个」之类;「怎么看自己的点赞」这种问用法的不算
+const LIST_CUE = /哪些|什么|列(?:出|一下|个)|最近|标题|看看|有哪|几(?:个|条|篇)|多少|清单|列表/;
+const SELF = /我|自己/;
+const LIKED = /点赞|点过赞|点了赞|赞过/;
+const SAVED = /收藏/;
+const COLLECTIONS = /收藏夹|专辑/;
+const NAMED_COLLECTION = /收藏夹\s*[「“"《]([^」”"》]{1,40})[」”"》]/;
+// 小红书号:写在「小红书号」后面,或者是一串 6–12 位数字、句子里在问是谁
+const RED_ID_AFTER = /(?:小红书号|红书号|小红书\s*id|xhs\s*id)\s*(?:是|为|[:：])?\s*([A-Za-z0-9][\w.-]{2,23})/i;
+const BARE_RED_ID = /(?<![\w.])(\d{6,12})(?![\w.])/;
+const ASKS_WHO = /博主|是谁|哪位|谁的|账号|主页|用户|小红书号|红书号/;
+
+function noteTypeOf(question) {
+    if (/视频/.test(question)) return 'video';
+    if (/图文|图片/.test(question)) return 'normal';
+    return '';
+}
+
+function countOf(question) {
+    const match = COUNT.exec(question);
+    const value = match ? parseCount(match[1]) : NaN;
+    return Number.isInteger(value) && value > 0 ? Math.min(value, MAX_COUNT) : DEFAULT_COUNT;
+}
+
+/**
+ * 这个问题要不要爪爪自己查;不要就返回 null(交给点点)。
+ * @returns {null | { kind: 'user', redId: string } | { kind: 'liked' | 'saved', count: number, noteType: '' | 'video' | 'normal', collection?: string } | { kind: 'collections' }}
+ */
+export function matchDotTool(question) {
+    const text = String(question ?? '').trim();
+    if (!text) return null;
+    const redId = RED_ID_AFTER.exec(text)?.[1] ?? (ASKS_WHO.test(text) ? BARE_RED_ID.exec(text)?.[1] : undefined);
+    if (redId) return { kind: 'user', redId };
+    const named = NAMED_COLLECTION.exec(text)?.[1]?.trim();
+    if (named) return { kind: 'saved', count: countOf(text), noteType: noteTypeOf(text), collection: named };
+    const wantsList = LIST_CUE.test(text) || COUNT.test(text);
+    if (!SELF.test(text) || !wantsList) return null;
+    if (COLLECTIONS.test(text)) return { kind: 'collections' };
+    if (LIKED.test(text)) return { kind: 'liked', count: countOf(text), noteType: noteTypeOf(text) };
+    if (SAVED.test(text)) return { kind: 'saved', count: countOf(text), noteType: noteTypeOf(text) };
+    return null;
+}
+
+// —— 回答怎么写 ——
+
+const linkText = (text) => String(text || '').replace(/[[\]]/g, (char) => `\\${char}`);
+
+function exploreUrl(row) {
+    const token = /[?&]xsec_token=([^&#]+)/.exec(String(row.url ?? ''))?.[1];
+    const url = new URL(`https://www.xiaohongshu.com/explore/${row.id}`);
+    if (token) {
+        url.searchParams.set('xsec_token', decodeURIComponent(token));
+        url.searchParams.set('xsec_source', 'pc_user');
+    }
+    return url.toString();
+}
+
+/** 点赞、收藏读回来的笔记 → 回答正文和引用卡片。rows 是「点赞」「收藏」命令的输出行。 */
+export function composeNotesAnswer(tool, rows) {
+    const verb = tool.kind === 'liked' ? '点赞' : '收藏';
+    const what = tool.noteType === 'video' ? '视频' : tool.noteType === 'normal' ? '图文笔记' : '笔记';
+    const unit = tool.noteType === 'video' ? '个' : '篇';
+    const picked = (tool.noteType ? rows.filter((row) => row.type === tool.noteType) : rows).slice(0, tool.count);
+    const scope = tool.collection ? `收藏夹「${tool.collection}」里` : `最近 ${rows.length} 条${verb}里`;
+    let heading;
+    if (rows.length === 0) heading = tool.collection ? `收藏夹「${tool.collection}」里还没有笔记。` : `你还没有${verb}过笔记。`;
+    else if (picked.length === 0) heading = `${scope}没有${what}。`;
+    else if (tool.noteType && picked.length < tool.count) heading = `${scope}只有 ${picked.length} ${unit}${what}：`;
+    else heading = tool.collection
+        ? `收藏夹「${tool.collection}」里的 ${picked.length} ${unit}${what}：`
+        : `你最近${verb}的 ${picked.length} ${unit}${what}：`;
+    const lines = picked.map((row, index) => `${index + 1}. [${linkText(row.title || '无标题笔记')}](${exploreUrl(row)})${row.author ? ` · ${row.author}` : ''}`);
+    return {
+        answer: [heading, ...(lines.length ? [lines.join('\n')] : [])].join('\n\n'),
+        references: picked.map((row) => ({
+            noteId: String(row.id),
+            title: String(row.title || '').trim(),
+            author: String(row.author || '').trim(),
+            noteType: row.type === 'video' ? 'video' : 'normal',
+            url: exploreUrl(row),
+            quote: '',
+            ...(row.cover ? { images: [row.cover] } : {}),
+        })),
+    };
+}
+
+/** 收藏夹列表 → 回答正文。rows 是「收藏」命令 --list-collections 的输出行。 */
+export function composeCollectionsAnswer(rows) {
+    if (rows.length === 0) return '你还没有建收藏夹。';
+    const lines = rows.map((row, index) => `${index + 1}. [${linkText(row.name)}](${row.url})${row.count ? ` · ${row.count} 篇` : ''}`);
+    return `你有 ${rows.length} 个收藏夹：\n\n${lines.join('\n')}`;
+}
+
+/** 按小红书号搜到的用户 → 回答正文。users 是 searchXhsUsers 的结果。 */
+export function composeUserAnswer(redId, users) {
+    const wanted = redId.toLowerCase();
+    const exact = users.find((user) => user.redId.toLowerCase() === wanted);
+    if (exact) {
+        const facts = [exact.fans && `粉丝 ${exact.fans}`, exact.noteCount !== null && `笔记 ${exact.noteCount} 篇`].filter(Boolean);
+        const relation = exact.isSelf ? '，就是你自己' : exact.followed ? '，你已关注' : '';
+        return `小红书号 ${redId} 是 **${exact.name}**${facts.length ? `：${facts.join('，')}` : ''}${relation}。\n\n[打开主页](${exact.url})`;
+    }
+    if (users.length === 0) return `没有找到小红书号是 ${redId} 的用户。`;
+    const lines = users.slice(0, 5).map((user, index) => `${index + 1}. [${linkText(user.name)}](${user.url})${user.redId ? ` · 小红书号 ${user.redId}` : ''}${user.fans ? ` · 粉丝 ${user.fans}` : ''}`);
+    return `没有找到小红书号是 ${redId} 的用户。搜「${redId}」搜到的用户有：\n\n${lines.join('\n')}`;
+}
+
+// —— 去小红书网页里查 ——
+
+const STEPS = {
+    user: '在小红书搜索这个小红书号',
+    liked: '读取你的点赞记录',
+    saved: '读取你的收藏',
+    collections: '读取你的收藏夹',
+};
+const SOURCES = {
+    user: '爪爪用小红书的用户搜索查到',
+    liked: '爪爪查了你的点赞',
+    saved: '爪爪查了你的收藏',
+    collections: '爪爪查了你的收藏夹',
+};
+const FAILURES = {
+    user: '没能搜到这个小红书号',
+    liked: '没能读到你的点赞记录',
+    saved: '没能读到你的收藏',
+    collections: '没能读到你的收藏夹',
+};
+
+async function lookUp(page, tool) {
+    if (tool.kind === 'user') {
+        return { answer: composeUserAnswer(tool.redId, await searchXhsUsers(page, tool.redId)), references: [] };
+    }
+    const userId = await resolveXhsUserId(page);
+    if (tool.kind === 'collections') {
+        return { answer: composeCollectionsAnswer(await fetchXhsCollections(page, { userId, limit: 50 })), references: [] };
+    }
+    // 只要视频或图文时多读一些再挑,免得最近几条恰好都是另一种
+    const limit = tool.noteType ? Math.min(100, Math.max(tool.count * 3, MAX_COUNT)) : tool.count;
+    const rows = await fetchXhsCollectionNotes(page, tool.kind === 'liked'
+        ? { userId, profileTab: LIKED_PROFILE_TAB, apiPattern: LIKE_API_PATTERN, limit, emptyLabel: 'liked' }
+        : { userId, profileTab: SAVED_PROFILE_TAB, apiPattern: COLLECT_API_PATTERN, limit, collection: tool.collection, emptyLabel: tool.collection ? `collection ${tool.collection}` : 'saved' });
+    return composeNotesAnswer(tool, rows);
+}
+
+/**
+ * 爪爪自己查,结果按点点回答的事件格式推出去(开始、过程、正文、引用、结束),返回值与 dotAnswer 相同。
+ * 会把当前标签带到账号主页或搜索页;下次问点点时 openDotPage 会把它带回点点页面。
+ */
+export async function runDotTool(page, tool, { emit, conversation }) {
+    const conversationId = String(conversation || '');
+    emit({ type: 'start', conversationId, messageId: '' });
+    emit({ type: 'status', text: STEPS[tool.kind] });
+    let result;
+    try {
+        result = await lookUp(page, tool);
+    }
+    catch (error) {
+        if (error instanceof AuthRequiredError) throw error;
+        const detail = error instanceof Error && error.message ? `：${error.message}` : '';
+        throw new CommandExecutionError(`${FAILURES[tool.kind]}${detail}`);
+    }
+    const { region } = await resolveXhsRegion(page);
+    emit({ type: 'delta', text: result.answer });
+    if (result.references.length) emit({ type: 'references', items: result.references });
+    emit({ type: 'done', sourceTotal: SOURCES[tool.kind], interrupted: false });
+    return { answer: result.answer, sourceTotal: SOURCES[tool.kind], references: result.references, conversationId, messageId: '', region };
+}

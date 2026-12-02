@@ -385,7 +385,7 @@ export default function App({
         {(visitedModules.has('login') || activeModule === 'login') && <ModuleErrorBoundary><LoginStatusPanel /></ModuleErrorBoundary>}
       </div>
       <div className="app-page-stack-panel" hidden={activeModule !== 'dot'}>
-        {(visitedModules.has('dot') || activeModule === 'dot') && <ModuleErrorBoundary><DotChatPanel /></ModuleErrorBoundary>}
+        {(visitedModules.has('dot') || activeModule === 'dot') && <ModuleErrorBoundary><DotChatPanel baseUrl={mode === 'connected' ? baseUrl : undefined} /></ModuleErrorBoundary>}
       </div>
       <div className="app-page-stack-panel" hidden={activeModule !== 'vk'}>
         {(visitedModules.has('vk') || activeModule === 'vk') && (

@@ -113,37 +113,63 @@ describe('DotChatPanel', () => {
     expect(started[1].commandKey).toBe('xiaohongshu-dot/stop')
   })
 
-  it('出处:动作行里显示作者头像和篇数,点开是一张张笔记卡片,可以翻;视频笔记可送去视频解析', async () => {
+  it('出处:动作行里显示作者头像和篇数,点开是瀑布流卡片;点卡片看笔记详情(配图、全文),视频笔记可送去视频解析', async () => {
     const { started } = setup()
     await userEvent.type(screen.getByTestId('dot-chat-input'), '黄金怎么了{Enter}')
     const runId = started[0].runId
+    const images = [
+      { fileId: '1040g2sg31sd47j98lke05n9dg6qlmt5sus1h7s0', width: 1080, height: 1440 },
+      { fileId: '1040g2sg31sd47j98lke05n9dg6qlmt5sus1h7s1', width: 1440, height: 1080 },
+    ]
+    const video = { ...VIDEO, content: '金价两天跌了 5%\n#黄金 #理财', images, likes: '102', time: '3天前' }
     emit(runId, { type: 'delta', text: '金价下跌' })
-    emit(runId, { type: 'references', items: [VIDEO, { ...VIDEO, noteId: '69bbe9d8000000001a02e787', noteType: 'normal', title: '图文笔记', author: '小李' }] })
+    emit(runId, { type: 'references', items: [video, { ...VIDEO, noteId: '69bbe9d8000000001a02e787', noteType: 'normal', title: '图文笔记', author: '小李', quote: '只有摘录' }] })
     emit(runId, { type: 'done', sourceTotal: '', interrupted: false })
     finish(runId)
 
     const toggle = screen.getByTestId('dot-sources-toggle')
     expect(toggle).toHaveTextContent('引用 2 篇笔记')
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    const cards = screen.getByTestId('dot-sources-cards')
-    expect(cards.closest('[aria-hidden]')).toHaveAttribute('aria-hidden', 'true')
+    const wall = screen.getByTestId('dot-note-wall')
+    expect(wall.closest('[aria-hidden]')).toHaveAttribute('aria-hidden', 'true')
     await userEvent.click(toggle)
-    expect(cards.closest('[aria-hidden]')).toHaveAttribute('aria-hidden', 'false')
-    expect(cards).toHaveTextContent('1/2')
+    expect(wall.closest('[aria-hidden]')).toHaveAttribute('aria-hidden', 'false')
 
-    const card = within(cards).getByTestId(`dot-ref-${VIDEO.noteId}`)
-    expect(card).toHaveTextContent('财经小王视频黄金连续两天暴跌金价两天跌了 5%')
-    expect(within(card).getByRole('link', { name: '打开原文' })).toHaveAttribute('href', VIDEO.url)
-    await userEvent.click(within(card).getByTestId(`dot-ref-send-${VIDEO.noteId}`))
+    // 量不到宽度时排 3 列;两张卡片各在一列,封面按原图宽高留位置,没有配图的放一段正文
+    expect(wall.querySelectorAll('.dot-note-column')).toHaveLength(3)
+    const card = within(wall).getByTestId(`dot-ref-${VIDEO.noteId}`)
+    // 头像没取回来时是昵称首字「财」
+    expect(card).toHaveTextContent('黄金连续两天暴跌财财经小王102')
+    expect(card.querySelector<HTMLElement>('.dot-note-cover')?.style.aspectRatio).toMatch(/^1 \/ 1\.33/)
+    expect(card.querySelector('.dot-note-badge')).toHaveAttribute('aria-label', '视频')
+    const textCard = within(wall).getByTestId('dot-ref-69bbe9d8000000001a02e787')
+    expect(textCard.querySelector('.dot-note-excerpt')).toHaveTextContent('只有摘录')
+
+    await userEvent.click(card)
+    const detail = screen.getByRole('dialog', { name: VIDEO.title })
+    expect(within(detail).getByRole('button', { name: '关闭' })).toHaveFocus()
+    expect(within(detail).getByText(/金价两天跌了 5%/)).toBeInTheDocument()
+    expect(within(detail).getByText('#理财')).toHaveClass('dot-note-topic')
+    expect(detail).toHaveTextContent('3天前 · 102 赞')
+    expect(within(detail).getByText('1/2')).toBeInTheDocument()
+    await userEvent.click(within(detail).getByRole('button', { name: '下一张' }))
+    expect(within(detail).getByText('2/2')).toBeInTheDocument()
+    expect(within(detail).getByRole('link', { name: '打开原文' })).toHaveAttribute('href', VIDEO.url)
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(card).toHaveFocus()
+
+    await userEvent.click(textCard)
+    const textDetail = screen.getByRole('dialog', { name: '图文笔记' })
+    expect(textDetail).toHaveClass('is-text')
+    expect(within(textDetail).queryByText('送去视频解析')).toBeNull()
+    await userEvent.click(within(textDetail).getByRole('button', { name: '关闭' }))
+
+    await userEvent.click(card)
+    await userEvent.click(screen.getByTestId(`dot-ref-send-${VIDEO.noteId}`))
+    expect(screen.queryByRole('dialog')).toBeNull()
     expect(useAppStore.getState().vkHandoff).toMatchObject({ url: VIDEO.url, commandKey: 'xiaohongshu-dot/chat' })
     expect(useAppStore.getState().activeModule).toBe('vk')
-
-    act(() => useAppStore.setState({ activeModule: 'dot' }))
-    await userEvent.click(within(cards).getByRole('button', { name: '下一条' }))
-    expect(cards).toHaveTextContent('2/2')
-    const imageCard = within(cards).getByTestId('dot-ref-69bbe9d8000000001a02e787')
-    expect(imageCard).toHaveTextContent('小李图文图文笔记')
-    expect(within(imageCard).queryByText('送去视频解析')).toBeNull()
   })
 
   it('回答里夹着的点点图片块显示成行内出处标签,在浏览器里打开;缩进的残行不显示成代码', async () => {

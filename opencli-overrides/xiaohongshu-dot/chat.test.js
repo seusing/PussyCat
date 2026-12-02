@@ -2,7 +2,7 @@
 import vm from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthRequiredError, CommandExecutionError, TimeoutError } from '@jackwener/opencli/errors';
-import { DOT_PAGES, STOP_JS, askDot, clampTimeout, freshUrl, normalizeReferences } from './chat.js';
+import { DOT_PAGES, STOP_JS, askDot, clampTimeout, dotAnswer, freshUrl, normalizeReferences } from './chat.js';
 
 const HOSTS = { xiaohongshu: 'www.xiaohongshu.com', rednote: 'www.rednote.com' };
 
@@ -153,6 +153,7 @@ describe('askDot', () => {
             { type: 'references', items: [{
                 noteId: REFERENCE.id, title: '剪辑必学三大核心功能', author: '剪辑小王', noteType: 'video',
                 url: `https://www.xiaohongshu.com/explore/${REFERENCE.id}`, quote: '画中画、关键帧、蒙版一次讲透',
+                content: '画中画、关键帧、蒙版一次讲透',
             }] },
             { type: 'done', sourceTotal: 'ai总结2篇笔记生成', interrupted: false },
         ]);
@@ -160,6 +161,23 @@ describe('askDot', () => {
             answer: '剪辑技巧', source_total_text: 'ai总结2篇笔记生成', source_count: 1,
             conversation_id: 'conv-1', message_id: 'msg-1',
         }]);
+    });
+
+    it('dotAnswer:给出正文、出处说明、整理好的引用、会话和地区;引用按 referenceSize 取', async () => {
+        const site = fakeSite({ region: 'xiaohongshu', references: [REFERENCE], onPoll: streamOf(['剪辑', '技巧']) });
+        const events = [];
+        const result = await dotAnswer(site.page, { query: '推荐剪辑视频', timeout: 180 }, {
+            emit: (event) => events.push(event), referenceSize: 30, pollMs: 0, settleMs: 0, referenceRetryMs: 0,
+        });
+        expect(result).toEqual({
+            answer: '剪辑技巧',
+            sourceTotal: 'ai总结2篇笔记生成',
+            references: normalizeReferences([{ ...REFERENCE, author: '剪辑小王', links: [REFERENCE.textLink] }]),
+            conversationId: 'conv-1',
+            messageId: 'msg-1',
+            region: 'xiaohongshu',
+        });
+        expect(site.store().agent.getResponseReferences).toHaveBeenCalledWith(expect.objectContaining({ size: 30 }));
     });
 
     it('大陆版:用点点页 /ai_chat,按场景建会话、读回合', async () => {
@@ -428,6 +446,29 @@ describe('normalizeReferences / clampTimeout', () => {
             url: 'https://www.xiaohongshu.com/explore/69bbe9d8000000001a02e787?xsec_token=T%3D&xsec_source=pc_search', quote: '',
         }]);
         expect(normalizeReferences(undefined)).toEqual([]);
+    });
+
+    it('瀑布流要用的:全文(话题标记还原成 #话题)、配图的图床 id 和宽高、头像(升 https)、赞数、时间', () => {
+        const [reference] = normalizeReferences([{
+            id: '682efc09000000001200115d', title: '标题公式', noteType: 'normal', author: '晓婕',
+            content: '直接抄！\n#短视频编导[话题]##干货分享[话题]#', originLocation: [0, 4], links: [],
+            images: [
+                { fileId: '1040g2sg31sd47j98lke05n9dg6qlmt5sus1h7s0', url: '', width: 1080, height: 1440 },
+                { fileId: '', url: 'http://sns-webpic-qc.xhscdn.com/202612011724/86e549bcec8c6fc5100f5b1d47028913/1040g00831vnnipi82i4g5o9c1sqg84h!nd_dft', width: 1920, height: 2560 },
+                { fileId: '1040g2sg31sd47j98lke05n9dg6qlmt5sus1h7s1', width: 0, height: 0 },
+            ],
+            avatar: 'http://sns-avatar-qc.xhscdn.com/avatar/1040g2jo31jcor16s32005p8cdv84gs75j2do9o8', likes: '102', time: '3天前',
+        }]);
+        expect(reference).toEqual({
+            noteId: '682efc09000000001200115d', title: '标题公式', author: '晓婕', noteType: 'normal',
+            url: 'https://www.xiaohongshu.com/explore/682efc09000000001200115d', quote: '直接抄！',
+            content: '直接抄！\n#短视频编导 #干货分享',
+            images: [
+                { fileId: '1040g2sg31sd47j98lke05n9dg6qlmt5sus1h7s0', width: 1080, height: 1440 },
+                { fileId: '1040g00831vnnipi82i4g5o9c1sqg84h', width: 1920, height: 2560 },
+            ],
+            avatar: 'https://sns-avatar-qc.xhscdn.com/avatar/1040g2jo31jcor16s32005p8cdv84gs75j2do9o8', likes: '102', time: '3天前',
+        });
     });
 
     it('超时取整并封顶 180 秒', () => {

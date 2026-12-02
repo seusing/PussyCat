@@ -107,7 +107,7 @@ describe('applyOpencliOverrides', () => {
 
     expect(() => applyOpencliOverrides({ packageRoot, sourceDir })).not.toThrow()
 
-    expect(files).toHaveLength(19)
+    expect(files).toHaveLength(23)
     for (const name of files) {
       expect(readFileSync(join(packageRoot, 'clis', name), 'utf8'), name).toBe(readFileSync(join(sourceDir, name), 'utf8'))
     }
