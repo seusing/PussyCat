@@ -11,6 +11,7 @@ import {
   buildCollectionStateJs,
   fetchXhsCollectionNotes,
   mapCollectionNote,
+  readXhsSelf,
   resolveXhsUserId,
 } from './collection-helpers.js';
 import './collections.js';
@@ -184,5 +185,20 @@ describe('mapCollectionNote 封面', () => {
         };
         expect(mapCollectionNote(entry)).toMatchObject({ id: '6afe9e97000000002b01b017', cover: { fileId: '1040g00831vnnipi82i4g5o9c1sqg84h', width: 1920, height: 2560 } });
         expect(mapCollectionNote({ ...entry, cover: undefined })).not.toHaveProperty('cover');
+    });
+});
+
+describe('readXhsSelf', () => {
+    it('打开该地区的发现页,读出 user id、昵称、小红书号', async () => {
+        const page = {
+            goto: vi.fn(async () => {}),
+            wait: vi.fn(async () => {}),
+            evaluate: vi.fn(async (script) => (script.includes('userInfo')
+                ? { userId: '600019a30000000001001776', nickname: 'Sing.', redId: '27270862' }
+                : false)),
+        };
+        await expect(readXhsSelf(page, { webHost: 'www.rednote.com' }))
+            .resolves.toEqual({ userId: '600019a30000000001001776', nickname: 'Sing.', redId: '27270862' });
+        expect(page.goto).toHaveBeenCalledWith('https://www.rednote.com/explore');
     });
 });

@@ -1,6 +1,6 @@
 import { ArgumentError, AuthRequiredError, CommandExecutionError, TimeoutError } from '@jackwener/opencli/errors';
 import { xhsImageFileId } from '../xiaohongshu/note-helpers.js';
-import { XHS_REGIONS, xhsIdToken } from '../xiaohongshu/region.js';
+import { xhsIdToken, xhsRegionOrder } from '../xiaohongshu/region.js';
 import { matchDotTool, runDotTool } from './dot-tools.js';
 
 // 点点的共用逻辑(点点对话 xiaohongshu-dot chat 和「问小红书点点」xiaohongshu ask 都用),这里不注册命令。
@@ -324,9 +324,9 @@ export async function evaluateIn(page, js) {
     return payload && typeof payload === 'object' && !Array.isArray(payload) && 'session' in payload && 'data' in payload ? payload.data : payload;
 }
 
-/** 账号登在哪边就用哪边;都没登录返回 null。 */
+/** 账号登在哪边就用哪边;两边都登录着时用「登录信息」里那个账号(xhsRegionOrder);都没登录返回 null。 */
 export async function dotRegion(page) {
-    for (const region of XHS_REGIONS) {
+    for (const region of xhsRegionOrder()) {
         if (await xhsIdToken(page, region)) return region.region;
     }
     return null;

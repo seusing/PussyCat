@@ -11,6 +11,7 @@ import { createCatalogService } from './catalog-service.mjs'
 import { buildExecutionPolicy, loadExecutionPolicy } from './policy.mjs'
 import { canonicalJson } from './policy-fingerprint.mjs'
 import { WechatArticleError } from './wechat-article.mjs'
+import { createXhsAccountMemory } from './xhs-account.mjs'
 
 const origin = 'http://127.0.0.1:5173'
 // Task 6 起 `/start` 读的是 **decisionByKey**,不再是 allowedCommands。
@@ -774,6 +775,36 @@ describe('/start 状态码表逐格(HTTP 层)', () => {
       })
       expect(res.status, commandKey).toBe(202)
     }
+  })
+
+  it('「登录信息」查到小红书账号所在地区后记下,之后起的命令都经环境变量带上它', async () => {
+    const xhsAccount = createXhsAccountMemory()
+    const spawns = []
+    const children = []
+    const { baseUrl } = await setup({
+      policy: realPolicy,
+      xhsAccount,
+      browserBridgeRepair: vi.fn(async () => ({ steps: [], alreadyOk: true })),
+      runManagerOptions: {
+        spawnImpl: (...args) => {
+          spawns.push(args)
+          const child = new FakeChild()
+          children.push(child)
+          return child
+        },
+        commandTimeoutMs: 60_000,
+      },
+    })
+    const whoami = await post(baseUrl, '/start', { runId: 'r-whoami', commandKey: 'xiaohongshu/whoami', argv: ['xiaohongshu', 'whoami', '-f', 'json'] })
+    expect(whoami.status).toBe(202)
+    expect(spawns[0][2].env.PUSSYCAT_XHS_REGION).toBeUndefined()
+    children[0].stdout.write('{"ok":true,"data":{"username":"Sing.","followers":27,"region":"rednote"}}\n')
+    children[0].emit('close', 0, null)
+    await vi.waitFor(() => expect(xhsAccount.region()).toBe('rednote'))
+
+    const liked = await post(baseUrl, '/start', { runId: 'r-liked', commandKey: 'xiaohongshu/liked', argv: ['xiaohongshu', 'liked', '-f', 'json'] })
+    expect(liked.status).toBe(202)
+    expect(spawns[1][2].env.PUSSYCAT_XHS_REGION).toBe('rednote')
   })
 
   it('202:带了 acknowledgement 的 ready 命令照常受理(多余的确认被忽略)', async () => {

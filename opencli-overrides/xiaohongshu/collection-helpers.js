@@ -202,16 +202,20 @@ async function accumulateInterceptedNotes(page, bucket, fallbackUserId) {
     return extractNotesFromResponses(bucket, fallbackUserId);
 }
 
-export async function resolveXhsUserId(page, rawId) {
-    if (rawId) return (await resolveXhsProfileTarget(rawId)).userId;
-    const { webHost } = await resolveXhsRegion(page);
+/** 某个地区的网页版里当前登录的是谁:打开发现页,读页面状态里的用户信息(user id、昵称、小红书号)。 */
+export async function readXhsSelf(page, { webHost }) {
     await page.goto(`https://${webHost}/explore`);
     await page.wait(2);
     await throwIfLoginWall(page, webHost);
-    const userId = unwrapBrowserResult(await page.evaluate(`() => { const user = window.__INITIAL_STATE__?.user?.userInfo; const info = user?._value ?? user ?? {}; return info.user_id || info.userId || info.userID || ''; }`));
-    const clean = toCleanString(userId);
-    if (!clean) throw new AuthRequiredError(webHost, 'Not logged into Xiaohongshu (could not resolve current user id)');
-    return clean;
+    const info = unwrapBrowserResult(await page.evaluate(`() => { const user = window.__INITIAL_STATE__?.user?.userInfo; const info = user?._value ?? user ?? {}; return { userId: info.user_id || info.userId || info.userID || '', nickname: info.nickname || info.nickName || '', redId: info.red_id || info.redId || '' }; }`));
+    const userId = toCleanString(info?.userId);
+    if (!userId) throw new AuthRequiredError(webHost, 'Not logged into Xiaohongshu (could not resolve current user id)');
+    return { userId, nickname: toCleanString(info?.nickname), redId: toCleanString(info?.redId) };
+}
+
+export async function resolveXhsUserId(page, rawId) {
+    if (rawId) return (await resolveXhsProfileTarget(rawId)).userId;
+    return (await readXhsSelf(page, await resolveXhsRegion(page))).userId;
 }
 
 export async function extractNotesFromDom(page) {

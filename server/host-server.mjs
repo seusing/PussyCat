@@ -19,6 +19,7 @@ import { VkRuntimeError } from './vk-runtime.mjs'
 import { VkCapabilityPackError, getCapabilityPack, projectCapabilityPacks } from './vk-capability-packs.mjs'
 import { WechatArticleError, fetchWechatArticle, requestArticleImage } from './wechat-article.mjs'
 import { XhsImageError, requestXhsImage } from './xhs-image.mjs'
+import { createXhsAccountMemory } from './xhs-account.mjs'
 import { checkOpencliRelease } from './opencli-release.mjs'
 import { OpencliUpdateError, createOpencliUpdate } from './opencli-update.mjs'
 import { DocumentStoreError } from './json-document-store.mjs'
@@ -245,6 +246,8 @@ export function createHostServer({
   dotHistoryStore = null,
   wechatArticle = { fetchWechatArticle, requestArticleImage },
   xhsImage = { requestXhsImage },
+  // 「登录信息」里小红书账号所在地区;不给就只记在内存里(测试、开发直连)
+  xhsAccount = createXhsAccountMemory(),
 } = {}) {
   if (!policy) throw new Error('policy is required')
   const activePolicy = () => catalogService?.current()?.policy ?? policy
@@ -253,6 +256,8 @@ export function createHostServer({
   const runManager = new RunManager({
     opencliEntry,
     emitEvent: (type, event) => broker.publish(type, event),
+    extraEnv: () => xhsAccount.env(),
+    onFinish: (request, event) => xhsAccount.observe(request, event),
     ...runManagerOptions,
   })
   const opencliUpdate = opencliRuntime

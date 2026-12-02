@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AuthRequiredError } from '@jackwener/opencli/errors';
-import { regionOfHost, resolveXhsRegion, whoamiOnCreator, withXhsHost } from './region.js';
+import { regionOfHost, resolveXhsRegion, whoamiOnCreator, withXhsHost, xhsRegionOrder } from './region.js';
 
 const SIGNED_IN = [{ name: 'web_session', value: 's' }, { name: 'id_token', value: 'token' }];
 const GUEST = [{ name: 'web_session', value: 's' }, { name: 'id_token', value: '' }];
@@ -31,6 +31,19 @@ describe('xiaohongshu regions', () => {
         expect(await region({ 'www.xiaohongshu.com': GUEST, 'www.rednote.com': GUEST })).toBe('www.xiaohongshu.com');
         expect(await region({ 'www.xiaohongshu.com': SIGNED_IN, 'www.rednote.com': SIGNED_IN })).toBe('www.xiaohongshu.com');
         expect(await region({ 'www.xiaohongshu.com': GUEST, 'www.rednote.com': SIGNED_IN })).toBe('www.rednote.com');
+    });
+
+    it('两个地区都登录着时用「登录信息」里那个账号的地区;那边退出了就换另一边', async () => {
+        vi.stubEnv('PUSSYCAT_XHS_REGION', 'rednote');
+        try {
+            const region = async (cookies) => (await resolveXhsRegion(cookiePage(cookies))).webHost;
+            expect(xhsRegionOrder().map((item) => item.region)).toEqual(['rednote', 'xiaohongshu']);
+            expect(await region({ 'www.xiaohongshu.com': SIGNED_IN, 'www.rednote.com': SIGNED_IN })).toBe('www.rednote.com');
+            expect(await region({ 'www.xiaohongshu.com': SIGNED_IN, 'www.rednote.com': GUEST })).toBe('www.xiaohongshu.com');
+        } finally {
+            vi.unstubAllEnvs();
+        }
+        expect(xhsRegionOrder().map((item) => item.region)).toEqual(['xiaohongshu', 'rednote']);
     });
 });
 
@@ -65,6 +78,21 @@ describe('whoamiOnCreator', () => {
         const page = creatorPage({ origin: 'https://creator.xiaohongshu.com', profiles: { 'https://creator.xiaohongshu.com': [true, 200, '大陆号', 0] } });
         await expect(whoamiOnCreator(page)).resolves.toEqual({ username: '大陆号', followers: 0, region: 'xiaohongshu' });
         expect(page.goto).not.toHaveBeenCalled();
+    });
+
+    it('「登录信息」上次显示的账号所在地区先查,不随标签停在哪个创作者中心而变', async () => {
+        vi.stubEnv('PUSSYCAT_XHS_REGION', 'rednote');
+        try {
+            const page = creatorPage({
+                origin: 'https://creator.xiaohongshu.com',
+                cookies: { 'www.xiaohongshu.com': SIGNED_IN, 'www.rednote.com': SIGNED_IN },
+                profiles: { 'https://creator.xiaohongshu.com': [true, 200, 'Lll', 0], 'https://creator.rednote.com': [true, 200, 'Sing.', 27] },
+            });
+            await expect(whoamiOnCreator(page)).resolves.toEqual({ username: 'Sing.', followers: 27, region: 'rednote' });
+            expect(page.goto.mock.calls.map(([url]) => url)).toEqual(['https://creator.rednote.com/new/home']);
+        } finally {
+            vi.unstubAllEnvs();
+        }
     });
 
     it('reports logged out when neither region is signed in, or one cannot be opened', async () => {

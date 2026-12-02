@@ -14,6 +14,7 @@ import { VkRuntimeManager } from './vk-runtime.mjs'
 import { resolveRunManagerOptions } from './run-manager-options.mjs'
 import { createDotHistoryStore } from './dot-history-store.mjs'
 import { createInspirationStore } from './inspiration-store.mjs'
+import { createXhsAccountMemory } from './xhs-account.mjs'
 
 // Node >= 20:与 @jackwener/opencli 的 engines 持平(能跑 opencli 的机器就能跑 Host)。
 // 注:20 已 EOL,是"最低可运行"而非推荐;推荐当前 LTS(22/24)。
@@ -141,6 +142,10 @@ try {
   const vkJobShadow = createVkJobShadow({
     stateFile: vkStateDir ? resolve(vkStateDir, 'vk-job-shadow.json') : undefined,
   })
+  // 「登录信息」里小红书账号所在地区:装机版记在 <爪爪数据目录>/node-state/xhs-account.json,重启后照样按它选账号
+  const xhsAccount = createXhsAccountMemory({
+    file: vkStateDir ? resolve(vkStateDir, 'xhs-account.json') : undefined,
+  })
   // 灵感库文件:装机版是 <爪爪数据目录>/inspiration/library.json(数据目录即 OPENCLI_HOST_VK_HOME);
   // 开发直连没有这个变量时落在系统临时目录下的固定位置,开发版也能存。
   const inspirationStore = createInspirationStore({
@@ -161,6 +166,7 @@ try {
     vkRuntime,
     inspirationStore,
     dotHistoryStore,
+    xhsAccount,
     runManagerOptions: resolveRunManagerOptions(process.env),
   })
 

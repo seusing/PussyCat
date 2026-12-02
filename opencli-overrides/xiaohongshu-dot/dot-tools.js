@@ -1,8 +1,8 @@
 import { AuthRequiredError, CommandExecutionError } from '@jackwener/opencli/errors';
 import {
-    COLLECT_API_PATTERN, fetchXhsCollectionNotes, fetchXhsCollections, LIKE_API_PATTERN, LIKED_PROFILE_TAB, resolveXhsUserId, SAVED_PROFILE_TAB,
+    COLLECT_API_PATTERN, fetchXhsCollectionNotes, fetchXhsCollections, LIKE_API_PATTERN, LIKED_PROFILE_TAB, readXhsSelf, SAVED_PROFILE_TAB,
 } from '../xiaohongshu/collection-helpers.js';
-import { resolveXhsRegion } from '../xiaohongshu/region.js';
+import { resolveXhsRegion, xhsIdToken, xhsRegionOrder } from '../xiaohongshu/region.js';
 import { searchXhsUsers } from '../xiaohongshu/user-search-helpers.js';
 
 // 网页版点点只会搜笔记、总结笔记:不会搜用户,也看不到账号里的点赞和收藏(大陆站、国际版都一样)。
@@ -32,6 +32,9 @@ const NAMED_COLLECTION = /收藏夹\s*[「“"《]([^」”"》]{1,40})[」”"�
 const RED_ID_AFTER = /(?:小红书号|红书号|小红书\s*id|xhs\s*id)\s*(?:是|为|[:：])?\s*([A-Za-z0-9][\w.-]{2,23})/i;
 const BARE_RED_ID = /(?<![\w.])(\d{6,12})(?![\w.])/;
 const ASKS_WHO = /博主|是谁|哪位|谁的|账号|主页|用户|小红书号|红书号/;
+// 问「现在用的是哪个账号」:「当前、现在、登录的、你看的……」接「账号是什么 / 是哪个」,或者「用的哪个账号」「我是谁」。
+// 「我的账号被限流了怎么办」「账号权重是什么」这类不算
+const ASKS_ACCOUNT = /(?:当前|现在|目前|你看的|你查看的|你查的|你用的|在用的|登录的|登着的|我的)[^，。？?！!]{0,6}(?:账户|账号|帐号|帐户).?(?:是什么|是哪个|是谁|叫什么|是啥)|(?:用|登录|登|看|查)[^，。？?！!]{0,4}哪一?个(?:账户|账号|帐号|帐户|号)|我是谁/;
 
 function noteTypeOf(question) {
     if (/视频/.test(question)) return 'video';
@@ -47,13 +50,14 @@ function countOf(question) {
 
 /**
  * 这个问题要不要爪爪自己查;不要就返回 null(交给点点)。
- * @returns {null | { kind: 'user', redId: string } | { kind: 'liked' | 'saved', count: number, noteType: '' | 'video' | 'normal', collection?: string } | { kind: 'collections' }}
+ * @returns {null | { kind: 'user', redId: string } | { kind: 'account' } | { kind: 'liked' | 'saved', count: number, noteType: '' | 'video' | 'normal', collection?: string } | { kind: 'collections' }}
  */
 export function matchDotTool(question) {
     const text = String(question ?? '').trim();
     if (!text) return null;
     const redId = RED_ID_AFTER.exec(text)?.[1] ?? (ASKS_WHO.test(text) ? BARE_RED_ID.exec(text)?.[1] : undefined);
     if (redId) return { kind: 'user', redId };
+    if (ASKS_ACCOUNT.test(text)) return { kind: 'account' };
     const named = NAMED_COLLECTION.exec(text)?.[1]?.trim();
     if (named) return { kind: 'saved', count: countOf(text), noteType: noteTypeOf(text), collection: named };
     const wantsList = LIST_CUE.test(text) || COUNT.test(text);
@@ -114,6 +118,18 @@ export function composeCollectionsAnswer(rows) {
     return `你有 ${rows.length} 个收藏夹：\n\n${lines.join('\n')}`;
 }
 
+const REGION_LABELS = { xiaohongshu: '大陆版', rednote: '国际版' };
+const describeAccount = ({ region, nickname, redId }) => `**${nickname || '没有昵称的账号'}**（${REGION_LABELS[region] ?? region}${redId ? `，小红书号 ${redId}` : ''}）`;
+
+/** 登录着的账号 → 回答正文。accounts 按爪爪选用的先后排,第一个就是现在用的。 */
+export function composeAccountAnswer(accounts) {
+    if (accounts.length === 0) return '小红书还没有登录：在 Chrome 里登录大陆版 xiaohongshu.com 或国际版 rednote.com 后再问。';
+    const [current, ...others] = accounts;
+    const lines = [`爪爪现在用的小红书账号是 ${describeAccount(current)}。`];
+    if (others.length) lines.push(`${others.map(describeAccount).join('、')}也登录着；两个都登录时，爪爪用「登录信息」里显示的那个。`);
+    return lines.join('\n\n');
+}
+
 /** 按小红书号搜到的用户 → 回答正文。users 是 searchXhsUsers 的结果。 */
 export function composeUserAnswer(redId, users) {
     const wanted = redId.toLowerCase();
@@ -132,18 +148,23 @@ export function composeUserAnswer(redId, users) {
 
 const STEPS = {
     user: '在小红书搜索这个小红书号',
+    account: '查看登录的账号',
     liked: '读取你的点赞记录',
     saved: '读取你的收藏',
     collections: '读取你的收藏夹',
 };
+// 出处说明;点赞、收藏、收藏夹写明查的是哪个账号(两个地区都登录着时一眼看得出)
 const SOURCES = {
-    user: '爪爪用小红书的用户搜索查到',
-    liked: '爪爪查了你的点赞',
-    saved: '爪爪查了你的收藏',
-    collections: '爪爪查了你的收藏夹',
+    user: () => '爪爪用小红书的用户搜索查到',
+    account: () => '爪爪查了登录的账号',
+    liked: (owner) => `爪爪查了${owner}的点赞`,
+    saved: (owner) => `爪爪查了${owner}的收藏`,
+    collections: (owner) => `爪爪查了${owner}的收藏夹`,
 };
+const ownerOf = (self) => (self.nickname ? `「${self.nickname}」` : '你');
 const FAILURES = {
     user: '没能搜到这个小红书号',
+    account: '没能读到登录的账号',
     liked: '没能读到你的点赞记录',
     saved: '没能读到你的收藏',
     collections: '没能读到你的收藏夹',
@@ -151,18 +172,27 @@ const FAILURES = {
 
 async function lookUp(page, tool) {
     if (tool.kind === 'user') {
-        return { answer: composeUserAnswer(tool.redId, await searchXhsUsers(page, tool.redId)), references: [] };
+        return { answer: composeUserAnswer(tool.redId, await searchXhsUsers(page, tool.redId)), references: [], sourceTotal: SOURCES.user() };
     }
-    const userId = await resolveXhsUserId(page);
+    if (tool.kind === 'account') {
+        const accounts = [];
+        for (const region of xhsRegionOrder()) {
+            if (await xhsIdToken(page, region)) accounts.push({ region: region.region, ...(await readXhsSelf(page, region)) });
+        }
+        return { answer: composeAccountAnswer(accounts), references: [], sourceTotal: SOURCES.account() };
+    }
+    const self = await readXhsSelf(page, await resolveXhsRegion(page));
+    const { userId } = self;
+    const sourceTotal = SOURCES[tool.kind](ownerOf(self));
     if (tool.kind === 'collections') {
-        return { answer: composeCollectionsAnswer(await fetchXhsCollections(page, { userId, limit: 50 })), references: [] };
+        return { answer: composeCollectionsAnswer(await fetchXhsCollections(page, { userId, limit: 50 })), references: [], sourceTotal };
     }
     // 只要视频或图文时多读一些再挑,免得最近几条恰好都是另一种
     const limit = tool.noteType ? Math.min(100, Math.max(tool.count * 3, MAX_COUNT)) : tool.count;
     const rows = await fetchXhsCollectionNotes(page, tool.kind === 'liked'
         ? { userId, profileTab: LIKED_PROFILE_TAB, apiPattern: LIKE_API_PATTERN, limit, emptyLabel: 'liked' }
         : { userId, profileTab: SAVED_PROFILE_TAB, apiPattern: COLLECT_API_PATTERN, limit, collection: tool.collection, emptyLabel: tool.collection ? `collection ${tool.collection}` : 'saved' });
-    return composeNotesAnswer(tool, rows);
+    return { ...composeNotesAnswer(tool, rows), sourceTotal };
 }
 
 /**
@@ -185,6 +215,6 @@ export async function runDotTool(page, tool, { emit, conversation }) {
     const { region } = await resolveXhsRegion(page);
     emit({ type: 'delta', text: result.answer });
     if (result.references.length) emit({ type: 'references', items: result.references });
-    emit({ type: 'done', sourceTotal: SOURCES[tool.kind], interrupted: false });
-    return { answer: result.answer, sourceTotal: SOURCES[tool.kind], references: result.references, conversationId, messageId: '', region };
+    emit({ type: 'done', sourceTotal: result.sourceTotal, interrupted: false });
+    return { answer: result.answer, sourceTotal: result.sourceTotal, references: result.references, conversationId, messageId: '', region };
 }

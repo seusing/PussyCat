@@ -2,7 +2,7 @@
 import vm from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthRequiredError, CommandExecutionError, TimeoutError } from '@jackwener/opencli/errors';
-import { DOT_PAGES, STOP_JS, askDot, clampTimeout, dotAnswer, freshUrl, normalizeReferences } from './chat.js';
+import { DOT_PAGES, STOP_JS, askDot, clampTimeout, dotAnswer, dotRegion, freshUrl, normalizeReferences } from './chat.js';
 
 const HOSTS = { xiaohongshu: 'www.xiaohongshu.com', rednote: 'www.rednote.com' };
 
@@ -485,5 +485,19 @@ describe('normalizeReferences / clampTimeout', () => {
     it('两个地区的点点页面', () => {
         expect(Object.keys(DOT_PAGES)).toEqual(Object.keys(HOSTS));
         for (const [region, host] of Object.entries(HOSTS)) expect(new URL(DOT_PAGES[region].url).hostname).toBe(host);
+    });
+});
+
+describe('dotRegion', () => {
+    const bothSignedIn = { getCookies: vi.fn(async () => [{ name: 'id_token', value: 'token' }]) };
+
+    it('两个地区都登录着:没有记录时问大陆版,「登录信息」里是国际版账号就问国际版', async () => {
+        await expect(dotRegion(bothSignedIn)).resolves.toBe('xiaohongshu');
+        vi.stubEnv('PUSSYCAT_XHS_REGION', 'rednote');
+        try {
+            await expect(dotRegion(bothSignedIn)).resolves.toBe('rednote');
+        } finally {
+            vi.unstubAllEnvs();
+        }
     });
 });

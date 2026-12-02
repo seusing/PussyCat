@@ -390,8 +390,9 @@ export const REVIEWED_RECORDS = new Map([
   // 国际版 www.rednote.com/explore)调页面点点会话模块的 createConversation / sendMessage / interruptCurrentMessage,
   // 请求和签名都由页面自己发出、生成,不碰网络层。站点 key 单独成 xiaohongshu-dot,浏览器会话 site:xiaohongshu-dot
   // 只放点点这一个标签;页面放久了会先刷新再问。
-  // 问到找博主(小红书号)、我的点赞、我的收藏时不问点点,在同一个标签里打开搜索结果页点「用户」分类、
-  // 或打开本人主页的点赞 / 收藏页读页面状态(xiaohongshu-dot/dot-tools.js,与 liked / saved 命令同一套做法)。
+  // 问到找博主(小红书号)、我的点赞、我的收藏、现在用的是哪个账号时不问点点,在同一个标签里打开搜索结果页点「用户」分类、
+  // 或打开本人主页的点赞 / 收藏页、各地区的发现页读页面状态(xiaohongshu-dot/dot-tools.js,与 liked / saved 命令同一套做法)。
+  // 大陆版和国际版都登录着时,用「登录信息」里显示的那个账号(宿主经 PUSSYCAT_XHS_REGION 传入,见 server/xhs-account.mjs)。
   ['xiaohongshu-dot/chat', {
     get reviewedAgainst() { return shapeOf('xiaohongshu-dot/chat') },
     // 命令内最多等 180s(chat.js 的 MAX_TIMEOUT_SECONDS),Host 留 30s 收尾。

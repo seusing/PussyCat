@@ -90,6 +90,19 @@ describe('RunManager', () => {
     }
   })
 
+  it('merges extraEnv into the child env and reports each finished run to onFinish', () => {
+    const finished = []
+    const { calls, child, manager } = setup({
+      extraEnv: () => ({ PUSSYCAT_XHS_REGION: 'rednote' }),
+      onFinish: (req, event) => finished.push({ req, event }),
+    })
+    manager.start(request)
+    expect(calls[0][2].env).toMatchObject({ CI: '1', PUSSYCAT_XHS_REGION: 'rednote' })
+    child.stdout.write('[{"a":1}]')
+    child.emit('close', 0, null)
+    expect(finished).toEqual([{ req: request, event: expect.objectContaining({ runId: 'run-1', outcome: 'success', result: [{ a: 1 }] }) }])
+  })
+
   it('normalizes nonzero exit and invalid JSON to error done events', () => {
     const first = setup()
     first.manager.start(request)

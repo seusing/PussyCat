@@ -84,6 +84,10 @@ export class RunManager {
     maxConcurrentRuns = 6,
     maxCapturedBytes = 8 * 1024 * 1024,
     maxSeenRunIds = 1000,
+    // 每次起子进程时额外并进去的环境变量(例如「登录信息」里小红书账号所在地区,见 xhs-account.mjs)
+    extraEnv = () => ({}),
+    // 每条运行结束时调用(在把结束事件发给前端之前),拿到请求和结束事件
+    onFinish = () => {},
   }) {
     if (!opencliEntry) throw new Error('opencliEntry is required')
     if (typeof emitEvent !== 'function') throw new Error('emitEvent is required')
@@ -96,6 +100,8 @@ export class RunManager {
     this.maxConcurrentRuns = maxConcurrentRuns
     this.maxCapturedBytes = maxCapturedBytes
     this.maxSeenRunIds = maxSeenRunIds
+    this.extraEnv = extraEnv
+    this.onFinish = onFinish
     this.active = new Map()
     this.seen = new Set()
   }
@@ -141,7 +147,7 @@ export class RunManager {
       child = this.spawnImpl(
         this.nodePath,
         [currentEntry(this.opencliEntry), ...request.argv],
-        { shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, CI: '1' } },
+        { shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, CI: '1', ...this.extraEnv() } },
       )
       record.child = child
     } catch (error) {
@@ -351,6 +357,11 @@ export class RunManager {
     clearTimeout(record.forceTimer)
     clearTimeout(record.timeoutTimer)
     this.active.delete(record.request.runId)
+    try {
+      this.onFinish(record.request, event)
+    } catch (error) {
+      console.warn(`[opencli-host] onFinish failed for ${record.request.runId}: ${error instanceof Error ? error.message : error}`)
+    }
     this.emitEvent('done', event)
   }
 }

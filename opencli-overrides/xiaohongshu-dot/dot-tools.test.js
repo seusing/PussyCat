@@ -7,16 +7,28 @@ vi.mock('../xiaohongshu/collection-helpers.js', () => ({
     LIKE_API_PATTERN: 'note/like/page',
     LIKED_PROFILE_TAB: 'liked',
     SAVED_PROFILE_TAB: 'fav',
-    resolveXhsUserId: vi.fn(async () => 'self-user'),
+    readXhsSelf: vi.fn(async (_page, { webHost }) => (webHost === 'www.rednote.com'
+        ? { userId: 'self-user', nickname: 'Sing.', redId: '27270862' }
+        : { userId: 'other-user', nickname: 'Lll', redId: '95831451165' })),
     fetchXhsCollectionNotes: vi.fn(),
     fetchXhsCollections: vi.fn(),
 }));
 vi.mock('../xiaohongshu/user-search-helpers.js', () => ({ searchXhsUsers: vi.fn() }));
-vi.mock('../xiaohongshu/region.js', () => ({ resolveXhsRegion: vi.fn(async () => ({ region: 'rednote', webHost: 'www.rednote.com' })) }));
+// 两个地区都登录着、「登录信息」里是国际版那个账号:国际版排第一
+const { REDNOTE, MAINLAND } = vi.hoisted(() => ({
+    REDNOTE: { region: 'rednote', webHost: 'www.rednote.com' },
+    MAINLAND: { region: 'xiaohongshu', webHost: 'www.xiaohongshu.com' },
+}));
+vi.mock('../xiaohongshu/region.js', () => ({
+    resolveXhsRegion: vi.fn(async () => REDNOTE),
+    xhsRegionOrder: vi.fn(() => [REDNOTE, MAINLAND]),
+    xhsIdToken: vi.fn(async () => 'token'),
+}));
 
 const helpers = await import('../xiaohongshu/collection-helpers.js');
 const { searchXhsUsers } = await import('../xiaohongshu/user-search-helpers.js');
-const { composeCollectionsAnswer, composeNotesAnswer, composeUserAnswer, matchDotTool, runDotTool } = await import('./dot-tools.js');
+const region = await import('../xiaohongshu/region.js');
+const { composeAccountAnswer, composeCollectionsAnswer, composeNotesAnswer, composeUserAnswer, matchDotTool, runDotTool } = await import('./dot-tools.js');
 
 const note = (n, type = 'video') => ({
     rank: n, id: `6afe9e97000000002b01b0${String(n).padStart(2, '0')}`, title: `标题${n}`, author: `作者${n}`, likes: '1', type,
@@ -35,6 +47,10 @@ describe('matchDotTool', () => {
         ['我有几个收藏夹', { kind: 'collections' }],
         ['收藏夹「旅行」里有哪些视频', { kind: 'saved', count: 10, noteType: 'video', collection: '旅行' }],
         ['我最近点赞的 99 条笔记', { kind: 'liked', count: 30, noteType: '' }],
+        ['你查看的当前账户是什么', { kind: 'account' }],
+        ['现在登录的是哪个账号', { kind: 'account' }],
+        ['我的小红书账号是什么', { kind: 'account' }],
+        ['我是谁', { kind: 'account' }],
     ])('%s → 爪爪自己查', (question, expected) => {
         expect(matchDotTool(question)).toEqual(expected);
     });
@@ -48,6 +64,9 @@ describe('matchDotTool', () => {
         '我的小红书号怎么改',
         '13800138000是哪个运营商',
         '黄金现在的价格是多少',
+        '我的账号被限流了怎么办',
+        '账号权重是什么',
+        '怎么注册账号',
     ])('%s → 照常问点点', (question) => {
         expect(matchDotTool(question)).toBeNull();
     });
@@ -97,6 +116,32 @@ describe('回答怎么写', () => {
     });
 });
 
+describe('现在用的是哪个账号', () => {
+    it('现在用的排第一;另一个地区也登录着就一起说', () => {
+        expect(composeAccountAnswer([{ region: 'rednote', nickname: 'Sing.', redId: '27270862' }]))
+            .toBe('爪爪现在用的小红书账号是 **Sing.**（国际版，小红书号 27270862）。');
+        expect(composeAccountAnswer([
+            { region: 'rednote', nickname: 'Sing.', redId: '27270862' },
+            { region: 'xiaohongshu', nickname: 'Lll', redId: '95831451165' },
+        ])).toBe('爪爪现在用的小红书账号是 **Sing.**（国际版，小红书号 27270862）。\n\n**Lll**（大陆版，小红书号 95831451165）也登录着；两个都登录时，爪爪用「登录信息」里显示的那个。');
+        expect(composeAccountAnswer([])).toContain('小红书还没有登录');
+    });
+
+    it('按选用的先后读每个登录着的地区;没登录的地区跳过', async () => {
+        region.xhsIdToken.mockImplementation(async (_page, { region: name }) => (name === 'rednote' ? 'token' : ''));
+        const events = [];
+        const result = await runDotTool({}, { kind: 'account' }, { emit: (event) => events.push(event) });
+        expect(result.answer).toBe('爪爪现在用的小红书账号是 **Sing.**（国际版，小红书号 27270862）。');
+        expect(result.sourceTotal).toBe('爪爪查了登录的账号');
+        expect(events.map((event) => event.type)).toEqual(['start', 'status', 'delta', 'done']);
+
+        region.xhsIdToken.mockImplementation(async () => 'token');
+        const both = await runDotTool({}, { kind: 'account' }, { emit: () => {} });
+        expect(both.answer.startsWith('爪爪现在用的小红书账号是 **Sing.**')).toBe(true);
+        expect(both.answer).toContain('**Lll**（大陆版，小红书号 95831451165）也登录着');
+    });
+});
+
 describe('runDotTool', () => {
     it('按点点回答的事件格式推出去:开始、过程、正文、引用、结束', async () => {
         helpers.fetchXhsCollectionNotes.mockResolvedValueOnce([note(1), note(2, 'normal'), note(3)]);
@@ -106,8 +151,10 @@ describe('runDotTool', () => {
         expect(events.map((event) => event.type)).toEqual(['start', 'status', 'delta', 'references', 'done']);
         expect(events[0]).toEqual({ type: 'start', conversationId: 'conv-9', messageId: '' });
         expect(events[1]).toEqual({ type: 'status', text: '读取你的点赞记录' });
-        expect(events[4]).toEqual({ type: 'done', sourceTotal: '爪爪查了你的点赞', interrupted: false });
-        expect(result).toMatchObject({ sourceTotal: '爪爪查了你的点赞', conversationId: 'conv-9', messageId: '', region: 'rednote' });
+        // 出处写明查的是哪个账号的点赞
+        expect(events[4]).toEqual({ type: 'done', sourceTotal: '爪爪查了「Sing.」的点赞', interrupted: false });
+        expect(result).toMatchObject({ sourceTotal: '爪爪查了「Sing.」的点赞', conversationId: 'conv-9', messageId: '', region: 'rednote' });
+        expect(helpers.readXhsSelf).toHaveBeenLastCalledWith({}, REDNOTE);
         expect(result.answer.startsWith('最近 3 条点赞里只有 2 个视频：')).toBe(true);
         expect(result.references).toHaveLength(2);
     });
@@ -128,7 +175,7 @@ describe('runDotTool', () => {
         await expect(attempt).rejects.toThrow('没能读到你的收藏夹：list has not loaded');
 
         const login = new AuthRequiredError('www.xiaohongshu.com', 'not logged in');
-        helpers.resolveXhsUserId.mockRejectedValueOnce(login);
+        helpers.readXhsSelf.mockRejectedValueOnce(login);
         await expect(runDotTool({}, { kind: 'saved', count: 3, noteType: '' }, { emit: () => {} })).rejects.toBe(login);
     });
 });

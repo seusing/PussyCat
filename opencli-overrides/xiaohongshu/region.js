@@ -7,7 +7,7 @@ export const XHS_REGIONS = [
     { region: 'xiaohongshu', cookieRoot: 'xiaohongshu.com', webHost: 'www.xiaohongshu.com', creatorOrigin: 'https://creator.xiaohongshu.com' },
     { region: 'rednote', cookieRoot: 'rednote.com', webHost: 'www.rednote.com', creatorOrigin: 'https://creator.rednote.com' },
 ];
-const [MAINLAND, INTERNATIONAL] = XHS_REGIONS;
+const [MAINLAND] = XHS_REGIONS;
 
 /** 主机名(含子域)属于哪个地区;都不是返回 null。 */
 export function regionOfHost(hostname) {
@@ -32,10 +32,22 @@ export async function xhsIdToken(page, { webHost }) {
     return cookies.find((cookie) => cookie.name === 'id_token')?.value ?? '';
 }
 
-/** 命令该在哪个地区的网页版里打开页面:大陆版没登录、国际版登录了才用国际版。 */
+// 「登录信息」里显示的账号所在地区:爪爪宿主按最近一次身份检查 / 切换账号记下,经这个环境变量传给每条命令
+// (server/xhs-account.mjs)。两个地区都登录着时,命令和点点都用它。
+const recordedRegion = () => XHS_REGIONS.find((item) => item.region === process.env.PUSSYCAT_XHS_REGION) ?? null;
+
+/** 选地区的先后:「登录信息」里那个账号所在地区排第一;没有记录时大陆版在前。 */
+export function xhsRegionOrder() {
+    const recorded = recordedRegion();
+    return recorded ? [recorded, ...XHS_REGIONS.filter((item) => item !== recorded)] : [...XHS_REGIONS];
+}
+
+/** 命令该在哪个地区的网页版里打开页面:按 xhsRegionOrder 第一个登录着的地区;都没登录时用大陆版。 */
 export async function resolveXhsRegion(page) {
-    if (await xhsIdToken(page, MAINLAND)) return MAINLAND;
-    return await xhsIdToken(page, INTERNATIONAL) ? INTERNATIONAL : MAINLAND;
+    for (const item of xhsRegionOrder()) {
+        if (await xhsIdToken(page, item)) return item;
+    }
+    return MAINLAND;
 }
 
 // 在当前页面(须已在该地区的创作者中心)请求创作者资料;上游 xiaohongshu whoami 用的也是这个接口
@@ -57,13 +69,15 @@ async function personalInfoHere(page) {
 const currentOrigin = (page) => page.evaluate('location.origin').catch(() => '');
 
 /**
- * 在创作者中心查当前登录的账号和所在地区。先查当前页面所在的创作者中心(不跳页面),
+ * 在创作者中心查当前登录的账号和所在地区。「登录信息」上次显示的账号所在地区先查(两个地区都登录着时,
+ * 显示的账号不会随标签停在哪个页面而来回变);再查当前页面所在的创作者中心(不跳页面),
  * 再按 cookie 判断的地区、其余地区的顺序跳过去查。
  */
 export async function whoamiOnCreator(page) {
     const here = await currentOrigin(page);
+    const recorded = recordedRegion();
     const preferred = await resolveXhsRegion(page);
-    const rank = (item) => (item.creatorOrigin === here ? 2 : item === preferred ? 1 : 0);
+    const rank = (item) => (item === recorded ? 3 : item.creatorOrigin === here ? 2 : item === preferred ? 1 : 0);
     for (const item of [...XHS_REGIONS].sort((a, b) => rank(b) - rank(a))) {
         if (item.creatorOrigin !== here) {
             try {
