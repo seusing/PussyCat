@@ -25,6 +25,9 @@ const FILES = [
   'bilibili/switch-account.js',
   'twitter/switch-account.js',
   'youtube/switch-account.js',
+  // YouTube 搜索结果的视频和频道改成了 lockupViewModel,上游只认 videoRenderer / channelRenderer,任何关键词都搜不到
+  'youtube/search-parse.js',
+  'youtube/search.js',
   // 点点答不了的找博主、我的点赞、我的收藏,爪爪自己查
   'xiaohongshu/user-search-helpers.js',
   'xiaohongshu-dot/dot-tools.js',
