@@ -127,11 +127,14 @@ test('需重新登录与检查失败用失败色，未检查与需先确认用�
   act(() => {
     setup({
       preferences: useAppStore.getState().preferences,
-      loginChecks: { bilibili: { site: 'bilibili', state: 'error', checkedAt: Date.now() } },
+      loginChecks: { bilibili: { site: 'bilibili', state: 'error', checkedAt: Date.now(), detail: '执行超时：网络较慢或页面卡住，稍后重试' } },
     })
   })
   expect(screen.getByTestId('login-state-bilibili')).toHaveTextContent('检查失败')
   expect(screen.getByTestId('login-state-bilibili')).toHaveClass('login-status-badge-failed')
+  // 失败原因挂在徽章上,悬停可见
+  expect(screen.getByTestId('login-state-bilibili')).toHaveAttribute('title', '执行超时：网络较慢或页面卡住，稍后重试')
+  expect(screen.getByTestId('login-state-xiaohongshu')).not.toHaveAttribute('title')
 })
 
 test('刷新状态直接执行，只有独立箭头打开账号菜单', async () => {

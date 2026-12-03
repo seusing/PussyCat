@@ -1387,7 +1387,7 @@ describe('登录状态检查的接线', () => {
 
   function renderApp(sites: string[]) {
     const starts: { runId: string; commandKey: string }[] = []
-    let emitDone: ((e: { runId: string; at: number; outcome: 'success' | 'error'; result?: Record<string, unknown>[] }) => void) | undefined
+    let emitDone: ((e: { runId: string; at: number; outcome: 'success' | 'error'; result?: Record<string, unknown>[]; error?: { summary: string; kind?: string } }) => void) | undefined
     const host = {
       startCommand: vi.fn(async (req: { runId: string; commandKey: string }) => {
         starts.push({ runId: req.runId, commandKey: req.commandKey })
@@ -1463,6 +1463,47 @@ describe('登录状态检查的接线', () => {
     await new Promise((r) => setTimeout(r, 20))
     expect(starts.length).toBe(3)
     expect(useAppStore.getState().loginQueue).toHaveLength(2)
+  })
+
+  it('超时这类一时的失败自动重查一次,再失败才落成检查失败,原因留在 detail', async () => {
+    const { starts, done } = renderApp(['twitter'])
+    await waitFor(() => expect(useAppStore.getState().commands.length).toBe(1))
+    act(() => {
+      useAppStore.getState().acknowledgeCommand('twitter/whoami', 'fp-twitter', 1)
+      useAppStore.getState().enqueueLoginChecks(['twitter'])
+    })
+    await waitFor(() => expect(starts.length).toBe(1))
+
+    const timeout = { summary: '执行超时：网络较慢或页面卡住，稍后重试', kind: 'timeout' }
+    done({ runId: starts[0].runId, at: 2, outcome: 'error', error: timeout })
+    await waitFor(() => expect(starts.length).toBe(2))
+    expect(useAppStore.getState().loginChecks.twitter?.state).not.toBe('error')
+
+    done({ runId: starts[1].runId, at: 3, outcome: 'error', error: timeout })
+    await waitFor(() => expect(useAppStore.getState().loginChecks.twitter?.state).toBe('error'))
+    expect(useAppStore.getState().loginChecks.twitter?.detail).toBe(timeout.summary)
+    expect(starts.length).toBe(2)
+
+    // 下一轮检查重新有一次自动重查的机会
+    act(() => { useAppStore.getState().enqueueLoginChecks(['twitter']) })
+    await waitFor(() => expect(starts.length).toBe(3))
+    done({ runId: starts[2].runId, at: 4, outcome: 'error', error: timeout })
+    await waitFor(() => expect(starts.length).toBe(4))
+  })
+
+  it('没登录直接显示需重新登录,不重查', async () => {
+    const { starts, done } = renderApp(['twitter'])
+    await waitFor(() => expect(useAppStore.getState().commands.length).toBe(1))
+    act(() => {
+      useAppStore.getState().acknowledgeCommand('twitter/whoami', 'fp-twitter', 1)
+      useAppStore.getState().enqueueLoginChecks(['twitter'])
+    })
+    await waitFor(() => expect(starts.length).toBe(1))
+
+    done({ runId: starts[0].runId, at: 2, outcome: 'error', error: { summary: '需要先登录 x.com：在 Chrome 里登录后重试', kind: 'login' } })
+    await waitFor(() => expect(useAppStore.getState().loginChecks.twitter?.state).toBe('logged-out'))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(starts.length).toBe(1)
   })
 
   it('用户手动发起的命令占着位子时,后台体检再退让一个', async () => {

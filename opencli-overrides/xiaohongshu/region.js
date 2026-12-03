@@ -67,6 +67,18 @@ async function personalInfoHere(page) {
 }
 
 const currentOrigin = (page) => page.evaluate('location.origin').catch(() => '');
+const currentHref = (page) => page.evaluate('location.href').catch(() => '');
+
+// 打开该地区的创作者中心;打不开(goto 报错,或停在 Chrome 的网络错误页)返回 false
+async function openCreator(page, item) {
+    try {
+        await page.goto(`${item.creatorOrigin}/new/home`);
+    }
+    catch {
+        return false;
+    }
+    return !String(await currentHref(page)).startsWith('chrome-error:');
+}
 
 /**
  * 在创作者中心查当前登录的账号和所在地区。「登录信息」上次显示的账号所在地区先查(两个地区都登录着时,
@@ -79,13 +91,12 @@ export async function whoamiOnCreator(page) {
     const preferred = await resolveXhsRegion(page);
     const rank = (item) => (item === recorded ? 3 : item.creatorOrigin === here ? 2 : item === preferred ? 1 : 0);
     for (const item of [...XHS_REGIONS].sort((a, b) => rank(b) - rank(a))) {
-        if (item.creatorOrigin !== here) {
-            try {
-                await page.goto(`${item.creatorOrigin}/new/home`);
-            }
-            catch {
-                continue; // 打不开(例如代理连不上 rednote.com)就当这边没登录
-            }
+        if (item.creatorOrigin !== here && !(await openCreator(page, item))) {
+            // 「登录信息」里那个账号所在的地区打不开(例如代理连不上 rednote.com):说打不开,
+            // 不能当成没登录,更不能顺势换成另一个地区登录着的账号(之后的命令就都跟着换了)
+            if (item === recorded)
+                throw new CommandExecutionError(`打不开小红书创作中心（${new URL(item.creatorOrigin).host}），检查网络或代理后重试`);
+            continue; // 别的地区打不开就当那边没登录
         }
         if (await currentOrigin(page) !== item.creatorOrigin) continue;
         const info = await personalInfoHere(page);

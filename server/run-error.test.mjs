@@ -228,6 +228,22 @@ describe('describeRunError —— 2.0 的 stdout 失败信封', () => {
     expect(describeShell({ code: 'UNKNOWN', message: 'Browser click command timed out after 30s' }, 1).summary).toBe(TIMEOUT)
   })
 
+  it('页面打不开:说打不开哪个主机,提示检查网络或代理', () => {
+    expect(describeShell({ code: 'COMMAND_EXEC', message: '打不开小红书创作中心（creator.rednote.com），检查网络或代理后重试' }, 1).summary)
+      .toBe('打不开 creator.rednote.com：检查网络或代理后重试')
+    expect(describeShell({ code: 'COMMAND_EXEC', message: '打不开小红书网页：检查网络或代理后重试' }, 1).summary)
+      .toBe('打不开网页：检查网络或代理后重试')
+    expect(describeShell({ code: 'UNKNOWN', message: 'Navigation failed: net::ERR_CONNECTION_CLOSED at https://www.rednote.com/explore' }, 1).summary)
+      .toBe('打不开 www.rednote.com：检查网络或代理后重试')
+  })
+
+  it('kind 带出归类,认不出的失败没有 kind', () => {
+    expect(describeShell({ code: 'TIMEOUT', message: 'm' }, 1).kind).toBe('timeout')
+    expect(describeShell({ code: 'UNKNOWN', message: 'Navigation failed: net::ERR_CONNECTION_CLOSED at https://x.com/home' }, 1).kind).toBe('network')
+    expect(describeShell({ code: 'AUTH_REQUIRED', message: 'm', hint: 'Please open Chrome or Chromium and log in to https://x.com' }, 77).kind).toBe('login')
+    expect(describeShell({ code: 'NO_DATA', message: 'x' }, 1).kind).toBeUndefined()
+  })
+
   it('stdout 信封优先于 stderr 的 1.8.8 信封', () => {
     expect(describeShell({ code: 'TIMEOUT', message: 'm' }, 1, STDERR.authRequired).summary).toBe(TIMEOUT)
   })

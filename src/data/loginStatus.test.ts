@@ -1,5 +1,5 @@
 import {
-  clampIntervalMinutes, isLoginCheckRunId, loginCheckRunId, parseWhoamiResult,
+  clampIntervalMinutes, isLoginCheckRunId, loginCheckFailure, loginCheckRunId, parseWhoamiResult,
   siteOfLoginCheckRunId, stateFromDecision,
   AUTO_REFRESH_DEFAULT_MINUTES, AUTO_REFRESH_MAX_MINUTES, AUTO_REFRESH_MIN_MINUTES,
 } from './loginStatus'
@@ -111,5 +111,28 @@ describe('自动刷新间隔夹取', () => {
 
   test('区间内取整保留', () => {
     expect(clampIntervalMinutes(45.4)).toBe(45)
+  })
+})
+
+describe('whoami 失败怎么落', () => {
+  test('没登录算「需重新登录」,不重查', () => {
+    expect(loginCheckFailure({ summary: '需要先登录 x.com：在 Chrome 里登录后重试', kind: 'login' }))
+      .toEqual({ state: 'logged-out', detail: '需要先登录 x.com：在 Chrome 里登录后重试', retry: false })
+  })
+
+  test('超时、页面打不开、认不出的失败先自动重查', () => {
+    for (const kind of ['timeout', 'network', undefined]) {
+      expect(loginCheckFailure({ summary: '执行超时', kind }), String(kind)).toEqual({ state: 'error', detail: '执行超时', retry: true })
+    }
+  })
+
+  test('浏览器没连上、要验证,重查也一样,直接落成检查失败', () => {
+    for (const kind of ['browser', 'verify', 'busy']) {
+      expect(loginCheckFailure({ summary: 's', kind }).retry, kind).toBe(false)
+    }
+  })
+
+  test('没有错误信息时说「命令未成功结束」', () => {
+    expect(loginCheckFailure(undefined).detail).toBe('命令未成功结束')
   })
 })

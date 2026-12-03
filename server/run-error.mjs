@@ -24,6 +24,10 @@ const NEEDS_VERIFICATION = '网站要求验证：在 Chrome 里打开该网站�
 const SESSION_BUSY = '该网站上一条写入命令还没结束：等它结束或取消约 45 秒后再试'
 const GENERIC_FAILURE = '命令执行失败'
 
+function unreachable(host) {
+  return `打不开${host ? ` ${host}` : '网页'}：检查网络或代理后重试`
+}
+
 function needsLogin(domain) {
   return `需要先登录${domain ? ` ${domain}` : '该网站'}：在 Chrome 里登录后重试`
 }
@@ -40,6 +44,8 @@ const KIND_BY_CODE = {
 // 没有可用 code 时才看文案。UNKNOWN 信封里装的是浏览器桥抛出的原始 Error。
 const KIND_BY_TEXT = [
   ['browser', /Extension (?:not connected|disconnected)|Browser Bridge extension|opencli daemon|Browser profile ".*" is not connected/i],
+  // 页面打不开:爪爪自己的适配器写「打不开……（主机）……检查网络或代理」,Chrome 的导航失败是 net::ERR_*
+  ['network', /打不开[^\n]*检查网络或代理|net::ERR_[A-Z_]+/],
   ['timeout', /timed out/i],
 ]
 
@@ -82,6 +88,16 @@ function loginDomain(...texts) {
   return undefined
 }
 
+// 打不开的是哪个主机:只看报错的那一行(stderr 里别的网址不算),爪爪的文案写在全角括号里,Chrome 的报错带着网址
+function unreachableHost(...texts) {
+  for (const text of texts) {
+    const line = /^.*(?:打不开|net::ERR_).*$/m.exec(text ?? '')?.[0]
+    const host = line && (/（([A-Za-z0-9.-]+)）/.exec(line)?.[1] ?? /https?:\/\/([A-Za-z0-9.-]+)/.exec(line)?.[1])
+    if (host) return host
+  }
+  return undefined
+}
+
 function classify({ stdoutError, stderr, exitCode, timedOut }) {
   if (timedOut) return 'timeout'
   for (const code of [stdoutError?.code, envelopeCode(stderr)]) {
@@ -102,7 +118,8 @@ function classify({ stdoutError, stderr, exitCode, timedOut }) {
  * @param {string} [input.stdout] 完整 stdout,2.0 的失败信封在这里
  * @param {number} [input.exitCode]
  * @param {boolean} [input.timedOut] 宿主自己的超时终止
- * @returns {{ summary: string, detail: string }}
+ * @returns {{ summary: string, detail: string, kind?: 'browser' | 'login' | 'network' | 'timeout' | 'verify' | 'busy' }}
+ *   kind 是归类结果,前端据此决定要不要自动重试;认不出的失败没有 kind
  */
 export function describeRunError({ summary, detail, stderr = '', stdout = '', exitCode, timedOut = false }) {
   const tail = stderr.slice(-STDERR_TAIL_CHARS)
@@ -111,6 +128,7 @@ export function describeRunError({ summary, detail, stderr = '', stdout = '', ex
   const text = {
     browser: BROWSER_NOT_CONNECTED,
     login: needsLogin(loginDomain(stdoutError?.hint, stdoutError?.message, tail)),
+    network: unreachable(unreachableHost(stdoutError?.message, tail)),
     timeout: TIMED_OUT,
     verify: NEEDS_VERIFICATION,
     busy: SESSION_BUSY,
@@ -118,5 +136,5 @@ export function describeRunError({ summary, detail, stderr = '', stdout = '', ex
   const original = stdoutError
     ? [[stdoutError.code, stdoutError.message].filter(Boolean).join(': '), stdoutError.hint].filter(Boolean).join('\n')
     : undefined
-  return { summary: text, detail: [summary, original, detail].filter(Boolean).join('\n') }
+  return { summary: text, detail: [summary, original, detail].filter(Boolean).join('\n'), kind }
 }

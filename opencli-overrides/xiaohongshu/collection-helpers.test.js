@@ -201,4 +201,17 @@ describe('readXhsSelf', () => {
             .resolves.toEqual({ userId: '600019a30000000001001776', nickname: 'Sing.', redId: '27270862' });
         expect(page.goto).toHaveBeenCalledWith('https://www.rednote.com/explore');
     });
+
+    it('页面没打开(Chrome 网络错误页)时报打不开,而不是没登录', async () => {
+        const page = {
+            goto: vi.fn(async () => {}),
+            wait: vi.fn(async () => {}),
+            evaluate: vi.fn(async (script) => (script.includes('location.href')
+                ? { href: 'chrome-error://chromewebdata/', hostname: 'chromewebdata', pathname: '/' }
+                : script.includes('userInfo') ? { userId: '', nickname: '', redId: '' } : false)),
+        };
+        const attempt = readXhsSelf(page, { webHost: 'www.rednote.com' });
+        await expect(attempt).rejects.toBeInstanceOf(CommandExecutionError);
+        await expect(attempt).rejects.toThrow('打不开小红书网页（www.rednote.com），检查网络或代理后重试');
+    });
 });

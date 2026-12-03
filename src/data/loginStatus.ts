@@ -87,6 +87,21 @@ export function parseWhoamiResult(rows: Record<string, unknown>[] | undefined): 
   return region ? { state: 'logged-in', detail: region } : { state: 'logged-in' }
 }
 
+/**
+ * whoami 没跑成功时怎么落。没登录(Host 归类为 login)就是「需重新登录」。超时、页面打不开和
+ * 认不出的失败多半是一时的网络问题,值得自动再查一次;浏览器没连上、要验证这几种再查也一样,直接落成失败。
+ */
+export function loginCheckFailure(error: { summary: string; kind?: string } | undefined): {
+  state: 'logged-out' | 'error'
+  detail: string
+  retry: boolean
+} {
+  const detail = error?.summary ?? '命令未成功结束'
+  if (error?.kind === 'login') return { state: 'logged-out', detail, retry: false }
+  const kind = error?.kind
+  return { state: 'error', detail, retry: !kind || kind === 'timeout' || kind === 'network' }
+}
+
 /** 自动刷新的合法区间(分钟)。下限 5 分钟:whoami 会真的开浏览器标签,更密只会打扰用户。 */
 export const AUTO_REFRESH_MIN_MINUTES = 5
 export const AUTO_REFRESH_MAX_MINUTES = 240

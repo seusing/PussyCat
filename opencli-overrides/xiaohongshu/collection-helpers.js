@@ -206,6 +206,10 @@ async function accumulateInterceptedNotes(page, bucket, fallbackUserId) {
 export async function readXhsSelf(page, { webHost }) {
     await page.goto(`https://${webHost}/explore`);
     await page.wait(2);
+    // 页面没打开(Chrome 的网络错误页)时读不到用户信息,不能当成没登录
+    const landed = unwrapBrowserResult(await page.evaluate(CURRENT_LOCATION_JS));
+    if (String(landed?.href ?? '').startsWith('chrome-error:'))
+        throw new CommandExecutionError(`打不开小红书网页（${webHost}），检查网络或代理后重试`);
     await throwIfLoginWall(page, webHost);
     const info = unwrapBrowserResult(await page.evaluate(`() => { const user = window.__INITIAL_STATE__?.user?.userInfo; const info = user?._value ?? user ?? {}; return { userId: info.user_id || info.userId || info.userID || '', nickname: info.nickname || info.nickName || '', redId: info.red_id || info.redId || '' }; }`));
     const userId = toCleanString(info?.userId);

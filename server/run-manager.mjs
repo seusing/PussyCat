@@ -380,6 +380,10 @@ export class RunManager {
     clearTimeout(record.forceTimer)
     clearTimeout(record.timeoutTimer)
     this.active.delete(record.request.runId)
+    // 失败原因写进 stderr,桌面端把它记进应用日志:一时的失败过后也查得到原因
+    if (event.outcome === 'error') {
+      console.warn(`[opencli-host] ${record.request.commandKey} 失败：${event.error?.summary}\n${String(event.error?.detail ?? '').slice(0, 1000)}`)
+    }
     try {
       this.onFinish(record.request, event)
     } catch (error) {

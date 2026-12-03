@@ -198,6 +198,8 @@ type AppState = {
   setLoginEntry: (site: string, patch: Partial<LoginCheckEntry>) => void
   enqueueLoginChecks: (sites: string[]) => void
   beginLoginCheck: (site: string, runId: string) => void
+  // 在跑的这次作废、站点退回队尾重查;上次的结果和时刻不动
+  requeueLoginCheck: (runId: string) => void
   finishLoginCheck: (runId: string, state: LoginCheckState, detail: string | undefined, at: number) => void
   // —— preferences 切片 ——
   preferences: PreferencesSnapshot
@@ -328,6 +330,15 @@ export const useAppStore = create<AppState>((set, get) => ({
     loginInFlights: [...s.loginInFlights, { site, runId }],
     loginChecks: { ...s.loginChecks, [site]: { ...s.loginChecks[site], site, state: 'checking' } },
   })),
+  requeueLoginCheck: (runId) => set((s) => {
+    const hit = s.loginInFlights.find((x) => x.runId === runId)
+    if (!hit) return s
+    return {
+      loginInFlights: s.loginInFlights.filter((x) => x.runId !== runId),
+      loginQueue: s.loginQueue.includes(hit.site) ? s.loginQueue : [...s.loginQueue, hit.site],
+      loginChecks: { ...s.loginChecks, [hit.site]: { ...s.loginChecks[hit.site], site: hit.site, state: 'queued' } },
+    }
+  }),
   finishLoginCheck: (runId, state, detail, at) => set((s) => {
     // 只认还在飞的那次:迟到的 done(上一轮超时后才回来的)不得覆盖新结果。
     // 并发之后这条更要紧 —— 多个 runId 同时在飞,按 runId 定位才不会张冠李戴。

@@ -441,6 +441,7 @@ export function LoginStatusPanel() {
                     <span
                       data-testid={`login-state-${row.site}`}
                       className={`login-status-badge login-status-badge-${tone}`}
+                      title={row.state === 'error' ? row.entry?.detail : undefined}
                     >
                       <span className="login-status-dot" aria-hidden="true" />
                       {STATE_TEXT[row.state]}

@@ -29,8 +29,11 @@ export type DoneEvent = {
   exitCode?: number
   result?: Record<string, unknown>[]
   // error 仅在 outcome:'error' 时出现；cancelled/success 不带 error
-  error?: { summary: string; detail?: string }
+  error?: { summary: string; detail?: string; kind?: RunErrorKind }
 }
+
+// Host 对失败的归类(server/run-error.mjs);认不出的失败没有 kind
+export type RunErrorKind = 'browser' | 'login' | 'network' | 'timeout' | 'verify' | 'busy'
 
 // 错误契约：Host 实现（nodeBridgeHost / 未来 tauriHost）在请求被拒时抛 `HostRequestError`
 // （见 ./errors.ts 与块 C spec §6.1），携带结构化 summary/detail —— 不得拼进 Error.message，

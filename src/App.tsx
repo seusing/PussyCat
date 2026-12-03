@@ -20,7 +20,7 @@ import { DotChatPanel } from './features/dot/DotChatPanel'
 import { useDotChat } from './features/dot/dotChatStore'
 import { isDotRunId } from './features/dot/dotProtocol'
 import {
-  isLoginCheckRunId, loginCheckRunId, parseWhoamiResult,
+  isLoginCheckRunId, loginCheckFailure, loginCheckRunId, parseWhoamiResult, siteOfLoginCheckRunId,
 } from './data/loginStatus'
 import type { CommandManifest } from './data/types'
 import type { HostBridge } from './host/types'
@@ -111,6 +111,8 @@ export default function App({
       })
   }
 
+  // 这一轮已经自动重查过的站点;检查有了结果就移除
+  const loginFailureRetriedRef = useRef(new Set<string>())
   useEffect(() => {
     setMode(mode)
     // 登录检查的运行走**独立通道**:它是后台自查,不是用户发起的任务。
@@ -133,9 +135,16 @@ export default function App({
         return
       }
       if (isLoginCheckRunId(e.runId)) {
-        const { state, detail } = e.outcome === 'success'
-          ? parseWhoamiResult(e.result)
-          : { state: 'error' as const, detail: e.error?.summary ?? '命令未成功结束' }
+        const site = siteOfLoginCheckRunId(e.runId) ?? e.runId
+        const failure = e.outcome === 'success' ? undefined : loginCheckFailure(e.error)
+        // 超时、页面打不开这类一时的失败先自动再查一次,再失败才亮「检查失败」
+        if (e.outcome === 'error' && failure?.retry && !loginFailureRetriedRef.current.has(site)) {
+          loginFailureRetriedRef.current.add(site)
+          useAppStore.getState().requeueLoginCheck(e.runId)
+          return
+        }
+        loginFailureRetriedRef.current.delete(site)
+        const { state, detail } = failure ?? parseWhoamiResult(e.result)
         useAppStore.getState().finishLoginCheck(e.runId, state, detail, e.at)
         return
       }
