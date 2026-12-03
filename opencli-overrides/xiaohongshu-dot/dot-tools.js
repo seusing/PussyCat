@@ -27,6 +27,10 @@ const COUNT = /(\d{1,3}|[一二两三四五六七八九十]{1,3})\s*(?:个|条|�
 // 要的是一份清单:问「哪些、什么、最近、几个」之类;「怎么看自己的点赞」这种问用法的不算
 const LIST_CUE = /哪些|什么|列(?:出|一下|个)|最近|标题|看看|有哪|几(?:个|条|篇)|多少|清单|列表/;
 const SELF = /我|自己/;
+// 没说「我」,但问的是「点赞的帖子」「最近收藏的 5 篇」这种:在点点里问,指的就是自己的。
+// 说了是别人的(「这个博主点赞的帖子」「她收藏的笔记」)不算
+const OWN_NOTES = /(?:点赞|点过赞|点了赞|赞过|收藏)过?的\s*(?:(?:\d{1,3}|[一二两三四五六七八九十]{1,3})\s*(?:个|条|篇|部)\s*)?(?:帖子|笔记|内容|视频|图文)|(?:点赞|点过赞|点了赞|赞过|收藏)过?的\s*(?:\d{1,3}|[一二两三四五六七八九十]{1,3})\s*(?:个|条|篇|部)/;
+const OTHERS = /博主|他|她|别人|对方|\bta\b/i;
 const LIKED = /点赞|点过赞|点了赞|赞过/;
 const SAVED = /收藏/;
 const COLLECTIONS = /收藏夹|专辑/;
@@ -77,7 +81,8 @@ export function matchDotTool(question) {
     const named = NAMED_COLLECTION.exec(text)?.[1]?.trim();
     if (named) return notesTool('saved', text, named);
     const wantsList = LIST_CUE.test(text) || COUNT.test(text);
-    if (!SELF.test(text) || !wantsList) return null;
+    const own = SELF.test(text) || (OWN_NOTES.test(text) && !OTHERS.test(text));
+    if (!own || !wantsList) return null;
     if (COLLECTIONS.test(text)) return { kind: 'collections' };
     if (LIKED.test(text)) return notesTool('liked', text);
     if (SAVED.test(text)) return notesTool('saved', text);

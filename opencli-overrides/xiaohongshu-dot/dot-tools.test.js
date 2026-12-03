@@ -50,6 +50,10 @@ describe('matchDotTool', () => {
         ['请告诉我最近点赞的5篇帖子是什么', { kind: 'liked', count: 5, noteType: '' }],
         ['请问我最近点赞了哪些笔记？', { kind: 'liked', count: 10, noteType: '' }],
         ['看看我最近收藏了什么', { kind: 'saved', count: 10, noteType: '' }],
+        // 没说「我」,问的是「点赞的帖子」这种,也是自己的
+        ['请输出最近5条点赞的帖子', { kind: 'liked', count: 5, noteType: '' }],
+        ['最近收藏的笔记有哪些', { kind: 'saved', count: 10, noteType: '' }],
+        ['列出最近赞过的3个视频', { kind: 'liked', count: 3, noteType: 'video' }],
         // 另有要求:读出笔记交给点点
         ['请你输出我最近点赞的关于排版相关帖子', { kind: 'liked', count: 10, noteType: '', topic: true }],
         ['我点赞过的视频里有哪些是讲健身的', { kind: 'liked', count: 10, noteType: 'video', topic: true }],
@@ -68,6 +72,9 @@ describe('matchDotTool', () => {
         '怎么看自己点赞过的笔记',
         '我点赞的笔记别人能看到吗',
         '点赞最多的笔记有哪些',
+        '这个博主最近点赞的帖子有哪些',
+        '她最近收藏的笔记有哪些',
+        '让ta列出最近点赞的帖子',
         '我收藏的笔记怎么导出',
         '我的小红书号怎么改',
         '13800138000是哪个运营商',
