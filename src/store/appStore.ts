@@ -171,8 +171,8 @@ type AppState = {
   mode: 'demo' | 'connected'
   setMode: (mode: 'demo' | 'connected') => void
   // 模块切换。**不持久化**:这是浏览姿势(此刻在看哪个模块),不是用户偏好,重开回默认更合理。
-  activeModule: 'commands' | 'login' | 'dot' | 'vk' | 'providers'
-  setActiveModule: (m: 'commands' | 'login' | 'dot' | 'vk' | 'providers') => void
+  activeModule: 'commands' | 'login' | 'vk' | 'agent' | 'providers'
+  setActiveModule: (m: 'commands' | 'login' | 'vk' | 'agent' | 'providers') => void
   // 导航折叠状态。**必须放在 store 里,不能留在 SiteCommandNav 的 useState**:顶栏切到
   // 「登录状态/视频解析」时 AppShell 改渲染整页模块,三栏连同导航一起从树上摘掉
   // (AppShell.tsx 的 fullPage 分支),组件局部 state 随卸载归零——用户刚收起的分组
@@ -187,6 +187,10 @@ type AppState = {
   vkHandoff?: { url: string; commandKey: string; collectedAt: number }
   setVkHandoff: (handoff: { url: string; commandKey: string; collectedAt: number }) => void
   clearVkHandoff: () => void
+  // 爪爪回答里点 [n]:切到视频解析,打开这条任务的结果。VkPanel 打开后清掉。
+  vkFocusJob?: string
+  focusVkJob: (jobId: string) => void
+  clearVkFocusJob: () => void
   // 登录状态校验。队列是**串行**的:Host 侧 maxConcurrentRuns=1,并发发起只会让后来的拿 429。
   // 驱动逻辑不在 store 里(store 不碰 host),由 App 的 effect 取队首去发起。
   loginChecks: Record<string, LoginCheckEntry>
@@ -310,6 +314,9 @@ export const useAppStore = create<AppState>((set, get) => ({
   vkHandoff: undefined,
   setVkHandoff: (handoff) => set({ vkHandoff: handoff, activeModule: 'vk' }),
   clearVkHandoff: () => set({ vkHandoff: undefined }),
+  vkFocusJob: undefined,
+  focusVkJob: (jobId) => set({ vkFocusJob: jobId, activeModule: 'vk' }),
+  clearVkFocusJob: () => set({ vkFocusJob: undefined }),
   loginChecks: {},
   loginQueue: [],
   loginInFlights: [],

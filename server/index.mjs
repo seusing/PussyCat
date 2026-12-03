@@ -13,7 +13,7 @@ import { createVkJobShadow } from './vk-job-shadow.mjs'
 import { VkRuntimeManager } from './vk-runtime.mjs'
 import { resolveRunManagerOptions } from './run-manager-options.mjs'
 import { systemProxyEnv } from './system-proxy.mjs'
-import { createDotHistoryStore } from './dot-history-store.mjs'
+import { createAgentHistoryStore } from './agent-history-store.mjs'
 import { createInspirationStore } from './inspiration-store.mjs'
 import { createXhsAccountMemory } from './xhs-account.mjs'
 
@@ -152,9 +152,9 @@ try {
   const inspirationStore = createInspirationStore({
     dir: resolve(vkHome ?? resolve(tmpdir(), 'pussycat-dev-inspiration'), 'inspiration'),
   })
-  // 点点对话记录:装机版是 <爪爪数据目录>/dot/history.json;开发直连时落在系统临时目录下的固定位置。
-  const dotHistoryStore = createDotHistoryStore({
-    dir: resolve(vkHome ?? resolve(tmpdir(), 'pussycat-dev-dot'), 'dot'),
+  // 爪爪对话记录:装机版是 <爪爪数据目录>/agent/history.json;开发直连时落在系统临时目录下的固定位置。
+  const agentHistoryStore = createAgentHistoryStore({
+    dir: resolve(vkHome ?? resolve(tmpdir(), 'pussycat-dev-agent'), 'agent'),
   })
   app = createHostServer({
     opencliEntry,
@@ -166,7 +166,7 @@ try {
     vkJobShadow,
     vkRuntime,
     inspirationStore,
-    dotHistoryStore,
+    agentHistoryStore,
     xhsAccount,
     proxyEnv: () => systemProxyEnv(),
     runManagerOptions: resolveRunManagerOptions(process.env),

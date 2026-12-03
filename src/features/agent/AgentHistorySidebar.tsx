@@ -6,9 +6,9 @@ import { AppNotificationPortal } from '../../components/AppNotificationPortal'
 import { AppNotificationStack } from '../../components/AppNotificationStack'
 import { ConfirmPopover } from '../../components/ConfirmPopover'
 import { addInspirationItem } from '../inspiration/inspirationLibrary'
-import { DotConversationMenu, type DotConversationAction } from './DotConversationMenu'
-import { selectLiveConversationId, useDotChat, type DotConversation } from './dotChatStore'
-import { dotConversationMarkdown } from './dotHistory'
+import { AgentConversationMenu, type AgentConversationAction } from './AgentConversationMenu'
+import { agentConversationMarkdown, agentConversationTitle, type AgentConversation } from './agentHistory'
+import { selectLiveConversationId, useAgent } from './agentStore'
 
 /**
  * 一组行共用一块悬停高亮:鼠标在行间移动时,高亮滑过去而不是一行行闪。
@@ -30,11 +30,11 @@ function GlideGroup({ children, className }: { children: ReactNode; className?: 
   }
   return (
     <div
-      className={`dot-glide${className ? ` ${className}` : ''}`}
+      className={`agent-glide${className ? ` ${className}` : ''}`}
       onPointerOver={(event) => move(event.target)}
       onPointerLeave={() => move(null)}
     >
-      <span ref={highlightRef} className="dot-glide-highlight" aria-hidden="true" />
+      <span ref={highlightRef} className="agent-glide-highlight" aria-hidden="true" />
       {children}
     </div>
   )
@@ -54,14 +54,14 @@ function RenameField({ title, onDone }: { title: string; onDone: (title: string 
     onDone(value, viaKeyboard)
   }
   return (
-    <div className="dot-history-row is-renaming">
+    <div className="agent-history-row is-renaming">
       <input
         ref={inputRef}
-        className="dot-history-rename"
+        className="agent-history-rename"
         defaultValue={title}
         maxLength={80}
         aria-label="对话名称"
-        data-testid="dot-history-rename"
+        data-testid="agent-history-rename"
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return
           if (event.key === 'Enter') {
@@ -81,22 +81,22 @@ function RenameField({ title, onDone }: { title: string; onDone: (title: string 
 
 type Toast = { id: number; tone: AppAlertTone; title: string; description?: string }
 
-export type DotSidebarMode = 'open' | 'rail' | 'overlay'
+export type AgentSidebarMode = 'open' | 'rail' | 'overlay'
 
 /**
- * 点点的对话记录:新对话、搜索、按最近提问排的对话列表。
+ * 爪爪的对话记录:新对话、搜索、按最近提问排的对话列表。
  * 宽屏时可收成一条图标栏;窄屏时默认是图标栏,展开后盖在对话上,选了对话就收回去。
  */
-export function DotHistorySidebar({ narrow }: { narrow: boolean }) {
-  const conversations = useDotChat((state) => state.conversations)
-  const activeId = useDotChat((state) => state.activeId)
-  const liveId = useDotChat(selectLiveConversationId)
-  const history = useDotChat((state) => state.history)
-  const newConversation = useDotChat((state) => state.newConversation)
-  const openConversation = useDotChat((state) => state.openConversation)
-  const retryHistory = useDotChat((state) => state.retryHistory)
-  const renameConversation = useDotChat((state) => state.renameConversation)
-  const deleteConversation = useDotChat((state) => state.deleteConversation)
+export function AgentHistorySidebar({ narrow }: { narrow: boolean }) {
+  const conversations = useAgent((state) => state.conversations)
+  const activeId = useAgent((state) => state.activeId)
+  const liveId = useAgent(selectLiveConversationId)
+  const history = useAgent((state) => state.history)
+  const newConversation = useAgent((state) => state.newConversation)
+  const openConversation = useAgent((state) => state.openConversation)
+  const retryHistory = useAgent((state) => state.retryHistory)
+  const renameConversation = useAgent((state) => state.renameConversation)
+  const deleteConversation = useAgent((state) => state.deleteConversation)
   const [docked, setDocked] = useState(true)
   const [overlay, setOverlay] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -109,7 +109,7 @@ export function DotHistorySidebar({ narrow }: { narrow: boolean }) {
   const searchRef = useRef<HTMLInputElement>(null)
   const asideRef = useRef<HTMLElement>(null)
 
-  const mode: DotSidebarMode = narrow ? (overlay ? 'overlay' : 'rail') : (docked ? 'open' : 'rail')
+  const mode: AgentSidebarMode = narrow ? (overlay ? 'overlay' : 'rail') : (docked ? 'open' : 'rail')
   const expanded = mode !== 'rail'
 
   useEffect(() => { if (!narrow) setOverlay(false) }, [narrow])
@@ -128,7 +128,7 @@ export function DotHistorySidebar({ narrow }: { narrow: boolean }) {
   const sorted = useMemo(() => [...conversations].sort((a, b) => b.updatedAt - a.updatedAt), [conversations])
   const needle = query.trim().toLowerCase()
   const visible = needle
-    ? sorted.filter((conversation) => conversation.title.toLowerCase().includes(needle)
+    ? sorted.filter((conversation) => agentConversationTitle(conversation).toLowerCase().includes(needle)
       || conversation.turns.some((turn) => turn.question.toLowerCase().includes(needle)))
     : sorted
 
@@ -161,10 +161,10 @@ export function DotHistorySidebar({ narrow }: { narrow: boolean }) {
     const keyboard = event.clientX === 0 && event.clientY === 0
     setMenu({ id, row, x: keyboard ? rect.left + 8 : event.clientX, y: keyboard ? rect.bottom : event.clientY })
   }
-  const saveToLibrary = (conversation: DotConversation) => {
+  const saveToLibrary = (conversation: AgentConversation) => {
     const item = addInspirationItem({
-      title: conversation.title,
-      content: dotConversationMarkdown(conversation),
+      title: agentConversationTitle(conversation),
+      content: agentConversationMarkdown(conversation),
       kind: 'note',
       format: 'md',
       folderId: null,
@@ -173,7 +173,7 @@ export function DotHistorySidebar({ narrow }: { narrow: boolean }) {
       ? { tone: 'success', title: '已存入灵感库', description: item.title }
       : { tone: 'error', title: '没能存入灵感库', description: '灵感库还没有读取完成，请稍后重试' })
   }
-  const runAction = (action: DotConversationAction) => {
+  const runAction = (action: AgentConversationAction) => {
     if (!menu) return
     const conversation = conversations.find((item) => item.id === menu.id)
     setMenu(null)
@@ -194,38 +194,38 @@ export function DotHistorySidebar({ narrow }: { narrow: boolean }) {
   }
 
   return (
-    <div className="dot-history-slot" data-mode={mode}>
-      <aside ref={asideRef} className="dot-history" data-mode={mode} aria-label="点点对话记录" data-testid="dot-history">
-        <div className="dot-history-top">
+    <div className="agent-history-slot" data-mode={mode}>
+      <aside ref={asideRef} className="agent-history" data-mode={mode} aria-label="爪爪对话记录" data-testid="agent-history">
+        <div className="agent-history-top">
           {expanded
             ? (
-              <button type="button" className="dot-history-icon" aria-label="收起对话记录" title="收起" onClick={collapse}>
+              <button type="button" className="agent-history-icon" aria-label="收起对话记录" title="收起" onClick={collapse}>
                 <PanelLeftClose size={17} aria-hidden="true" />
               </button>
             )
             : (
-              <button type="button" className="dot-history-icon" aria-label="展开对话记录" title="展开对话记录" onClick={expand}>
+              <button type="button" className="agent-history-icon" aria-label="展开对话记录" title="展开对话记录" onClick={expand}>
                 <PanelLeftOpen size={17} aria-hidden="true" />
               </button>
             )}
         </div>
 
         <GlideGroup>
-          <button type="button" data-row className="dot-history-row" data-testid="dot-new-conversation" title="新对话"
+          <button type="button" data-row className="agent-history-row" data-testid="agent-new-conversation" title="新对话"
             onClick={() => pick(newConversation)}>
             <SquarePen size={16} aria-hidden="true" />
-            <span className="dot-history-copy">新对话</span>
+            <span className="agent-history-copy">新对话</span>
           </button>
         </GlideGroup>
 
-        <div className="dot-history-section" aria-hidden={!expanded}>
-          <div className="dot-history-heading">
-            <span className="dot-history-heading-label" data-hidden={searchOpen}>对话</span>
-            <button type="button" className="dot-history-icon dot-history-search-trigger" aria-label="搜索对话" aria-expanded={searchOpen}
+        <div className="agent-history-section" aria-hidden={!expanded}>
+          <div className="agent-history-heading">
+            <span className="agent-history-heading-label" data-hidden={searchOpen}>对话</span>
+            <button type="button" className="agent-history-icon agent-history-search-trigger" aria-label="搜索对话" aria-expanded={searchOpen}
               tabIndex={expanded && !searchOpen ? 0 : -1} data-hidden={searchOpen} onClick={() => setSearchOpen(true)}>
               <Search size={15} aria-hidden="true" />
             </button>
-            <div className="dot-history-search" data-open={searchOpen}>
+            <div className="agent-history-search" data-open={searchOpen}>
               <Search size={14} aria-hidden="true" />
               <input
                 ref={searchRef}
@@ -233,7 +233,7 @@ export function DotHistorySidebar({ narrow }: { narrow: boolean }) {
                 tabIndex={searchOpen ? 0 : -1}
                 placeholder="搜索对话"
                 aria-label="搜索对话"
-                data-testid="dot-history-search"
+                data-testid="agent-history-search"
                 onChange={(event) => setQuery(event.target.value)}
                 onKeyDown={(event) => { if (event.key === 'Escape') closeSearch() }}
               />
@@ -243,12 +243,12 @@ export function DotHistorySidebar({ narrow }: { narrow: boolean }) {
             </div>
           </div>
 
-          <GlideGroup className="dot-history-list">
+          <GlideGroup className="agent-history-list">
             {visible.map((conversation) => (conversation.id === renamingId
               ? (
                 <RenameField
                   key={conversation.id}
-                  title={conversation.title}
+                  title={agentConversationTitle(conversation)}
                   onDone={(title, viaKeyboard) => finishRename(conversation.id, title, viaKeyboard)}
                 />
               )
@@ -258,24 +258,24 @@ export function DotHistorySidebar({ narrow }: { narrow: boolean }) {
                   type="button"
                   data-row
                   data-conversation-id={conversation.id}
-                  className={`dot-history-row${conversation.id === activeId ? ' is-active' : ''}${conversation.id === menu?.id ? ' is-menu' : ''}`}
-                  data-testid={`dot-history-item-${conversation.id}`}
+                  className={`agent-history-row${conversation.id === activeId ? ' is-active' : ''}${conversation.id === menu?.id ? ' is-menu' : ''}`}
+                  data-testid={`agent-history-item-${conversation.id}`}
                   aria-current={conversation.id === activeId ? 'true' : undefined}
                   aria-haspopup="menu"
-                  title={conversation.title}
+                  title={agentConversationTitle(conversation)}
                   tabIndex={expanded ? 0 : -1}
                   onClick={() => pick(() => openConversation(conversation.id))}
                   onContextMenu={expanded ? (event) => openMenu(event, conversation.id) : undefined}
                 >
-                  <span className="dot-history-copy">{conversation.title}</span>
-                  {conversation.id === liveId && <span className="dot-history-live" title="点点正在回答" />}
+                  <span className="agent-history-copy">{agentConversationTitle(conversation)}</span>
+                  {conversation.id === liveId && <span className="agent-history-live" title="爪爪正在回答" />}
                 </button>
               )))}
           </GlideGroup>
-          {needle && visible.length === 0 && <p className="dot-history-note">没有找到</p>}
-          {history.phase === 'loading' && sorted.length === 0 && <p className="dot-history-note">读取中…</p>}
+          {needle && visible.length === 0 && <p className="agent-history-note">没有找到</p>}
+          {history.phase === 'loading' && sorted.length === 0 && <p className="agent-history-note">读取中…</p>}
           {history.phase === 'error' && (
-            <div className="dot-history-note is-error" role="alert">
+            <div className="agent-history-note is-error" role="alert">
               <span title={history.error}>对话记录没读出来</span>
               <button type="button" onClick={retryHistory}>重试</button>
             </div>
@@ -284,7 +284,7 @@ export function DotHistorySidebar({ narrow }: { narrow: boolean }) {
       </aside>
 
       {menu && (
-        <DotConversationMenu
+        <AgentConversationMenu
           x={menu.x}
           y={menu.y}
           answering={menu.id === liveId}
@@ -317,8 +317,8 @@ export function DotHistorySidebar({ narrow }: { narrow: boolean }) {
             {toasts.map((toast) => (
               <AppAlert
                 key={toast.id}
-                testId="dot-history-toast"
-                className="dot-history-toast"
+                testId="agent-history-toast"
+                className="agent-history-toast"
                 tone={toast.tone}
                 title={toast.title}
                 description={toast.description}

@@ -6,8 +6,8 @@ import { createHostSelection } from './host'
 import { connectInspirationLibrary } from './features/inspiration/inspirationLibrary'
 import { createHostInspirationPersistence } from './features/inspiration/inspirationHostClient'
 import { installExternalLinkHandler } from './lib/externalLinks'
-import { connectDotHistory } from './features/dot/dotChatStore'
-import { createHostDotHistoryPersistence } from './features/dot/dotHistory'
+import { connectAgentHistory } from './features/agent/agentStore'
+import { createHostAgentHistoryPersistence } from './features/agent/agentHistory'
 import './index.css'
 
 const hostSelection = createHostSelection({
@@ -16,11 +16,11 @@ const hostSelection = createHostSelection({
   boot: window.__OPENCLI_BOOT__,
 })
 
-// 灵感库和点点对话记录都以宿主上的文件为准:先于渲染接上宿主,读取完成前不写入。
+// 灵感库和爪爪对话记录都以宿主上的文件为准:先于渲染接上宿主,读取完成前不写入。
 // 演示模式没有宿主,只在内存里。
 if (hostSelection.mode === 'connected') {
   connectInspirationLibrary(createHostInspirationPersistence(hostSelection.baseUrl))
-  connectDotHistory(createHostDotHistoryPersistence(hostSelection.baseUrl))
+  connectAgentHistory(createHostAgentHistoryPersistence(hostSelection.baseUrl), hostSelection.baseUrl)
 }
 
 // 外站链接一律交给系统浏览器(桌面壳里 target="_blank" 点了没反应)

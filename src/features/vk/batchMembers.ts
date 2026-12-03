@@ -56,6 +56,8 @@ export type BatchMember = {
   state: BatchState
   submitted_at: string
   finished_at: string | null
+  /** 最新一次尝试用的 provider_profile;默认通道时不带这个键。 */
+  provider_profile?: string
 }
 
 /** 批量成员的来源:一条 job 一个视频,取不到就退回 job_id。
@@ -71,6 +73,7 @@ export function memberSource(row: { source?: string; request?: { source?: string
 type AttemptRow = {
   job_id: string; parent_job_id?: string | null; submitted_at: string
   finished_at?: string | null; status: string; source?: string; title?: string | null
+  provider_profile?: string
 }
 
 /** 同一个视频的多次尝试归成一组,组按首次提交排序。组的位置就是「小任务n」的 n。
@@ -139,6 +142,7 @@ export function collapseAttempts(rows: readonly AttemptRow[]): BatchMember[] {
       // 那不是这次跑用了多久。
       submitted_at: latest.submitted_at,
       finished_at: latest.finished_at ?? null,
+      ...(latest.provider_profile ? { provider_profile: latest.provider_profile } : {}),
     }
   })
 }

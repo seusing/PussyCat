@@ -5,7 +5,7 @@
 
 const VERBATIM_LINE = /^(?:upload:|[A-Za-z]:[\\/]|\\\\|\/)/
 // 链接到空白或中日文标点/引号为止:这些字符不会以未转义形式出现在 URL 里。
-const LINK_PATTERN = /https?:\/\/[^\s‘-”…　-〿＀-￯]+/gi
+export const LINK_PATTERN = /https?:\/\/[^\s‘-”…　-〿＀-￯]+/gi
 const TRAILING_PUNCTUATION = /[.,;:!?)\]}>'"]+$/
 
 // 小红书作者主页:/user/profile/<作者ID>,后面再跟一段笔记 ID 的才是笔记。

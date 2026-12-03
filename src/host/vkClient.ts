@@ -565,6 +565,86 @@ export async function postVkQuery(text: string, baseUrl = DEFAULT_BASE_URL): Pro
   return parseVkResponse<VkQueryAnswer>(response, '知识库查询失败')
 }
 
+/** 笔记的来源:点点速览,或模型管线。 */
+export type VkAgentParser = 'dot' | 'model'
+
+/** 能交给爪爪分析的一条解析结果:已完成且有笔记,同一来源只给最近一次。 */
+export interface VkAgentMaterial {
+  job_id: string
+  batch_id: string | null
+  title: string
+  url: string
+  platform: string
+  parser: VkAgentParser
+  finished_at: string
+}
+
+/** 这一问实际用上的素材;回答里的 [n] 对应这里的 n。 */
+export interface VkAgentTurnMaterial {
+  n: number
+  job_id: string
+  title: string
+  url: string
+  parser: VkAgentParser
+}
+
+export interface VkAgentTurnRequest {
+  question: string
+  /** 最多 12 个;不给时引擎自己按问题检索 5 条。 */
+  job_ids?: string[]
+  history?: { question: string; answer: string }[]
+}
+
+export type VkAgentTurnStatus = 'running' | 'done' | 'failed' | 'cancelled'
+
+export interface VkAgentTurn {
+  turn_id: string
+  status: VkAgentTurnStatus
+  step: string
+  /** 到目前为止的全文;每次整段替换,不是增量。 */
+  text: string
+  materials: VkAgentTurnMaterial[]
+  /** 给了但没用上的素材(没有笔记等)。 */
+  skipped: { job_id: string; title: string; reason: string }[]
+  cost_cny: number | null
+  error: string | null
+}
+
+/** 已完成的解析结果。q 为空时按完成时间倒序,不为空时按相关度排。 */
+export async function fetchVkAgentMaterials(
+  query = '',
+  baseUrl = DEFAULT_BASE_URL,
+): Promise<VkAgentMaterial[]> {
+  const params = new URLSearchParams()
+  if (query.trim()) params.set('q', query.trim())
+  const search = params.toString()
+  const response = await fetch(`${baseUrl}/vk/v1/agent/materials${search ? `?${search}` : ''}`, { cache: 'no-store' })
+  return parseVkResponse<VkAgentMaterial[]>(response, '解析结果列表获取失败')
+}
+
+/** 提一问:引擎回 202 {turn_id},回答在后台生成,用 fetchVkAgentTurn 轮询。 */
+export async function postVkAgentTurn(
+  request: VkAgentTurnRequest,
+  baseUrl = DEFAULT_BASE_URL,
+): Promise<{ turn_id: string }> {
+  const response = await fetch(`${baseUrl}/vk/v1/agent/turns`, jsonInit(request))
+  return parseVkResponse(response, '爪爪没能开始回答')
+}
+
+/** 引擎重启后旧的 turn_id 以 404 抛出。 */
+export async function fetchVkAgentTurn(turnId: string, baseUrl = DEFAULT_BASE_URL): Promise<VkAgentTurn> {
+  const response = await fetch(`${baseUrl}/vk/v1/agent/turns/${encodePathSegment(turnId)}`, { cache: 'no-store' })
+  return parseVkResponse<VkAgentTurn>(response, '回答获取失败')
+}
+
+export async function postVkAgentTurnCancel(
+  turnId: string,
+  baseUrl = DEFAULT_BASE_URL,
+): Promise<{ cancelled: boolean }> {
+  const response = await fetch(`${baseUrl}/vk/v1/agent/turns/${encodePathSegment(turnId)}/cancel`, jsonInit({}))
+  return parseVkResponse(response, '停止失败')
+}
+
 export interface VkRuntimeStatus {
   state: string
   version: string | null

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { Lightbulb, PencilLine, Trash2 } from 'lucide-react'
 import { useGlassMenuSurface } from '../../components/GlassMenu'
 
-export type DotConversationAction = 'rename' | 'save' | 'delete'
+export type AgentConversationAction = 'rename' | 'save' | 'delete'
 
 const MARGIN = 8
 
@@ -11,12 +11,12 @@ const MARGIN = 8
  * 对话记录里一行的右键菜单:出现在鼠标处(用键盘打开时在那一行下面),碰到窗口边就往回收。
  * 点外面、滚动、窗口失焦都会关掉;Esc 关掉时焦点回到那一行。
  */
-export function DotConversationMenu({ x, y, answering, onAction, onClose }: {
+export function AgentConversationMenu({ x, y, answering, onAction, onClose }: {
   x: number
   y: number
-  /** 点点正在回答这个对话:先不能存、不能删 */
+  /** 爪爪正在回答这个对话:先不能存、不能删 */
   answering: boolean
-  onAction: (action: DotConversationAction) => void
+  onAction: (action: AgentConversationAction) => void
   /** backToRow:把焦点还给那一行(键盘关掉时) */
   onClose: (backToRow: boolean) => void
 }) {
@@ -77,14 +77,14 @@ export function DotConversationMenu({ x, y, answering, onAction, onClose }: {
     items[next]?.focus({ preventScroll: true })
   }
 
-  const item = (action: DotConversationAction, icon: ReactNode, label: string, disabled = false) => (
+  const item = (action: AgentConversationAction, icon: ReactNode, label: string, disabled = false) => (
     <button
       type="button"
       role="menuitem"
       className={`glass-menu-option${action === 'delete' ? ' is-danger' : ''}`}
-      data-testid={`dot-conversation-${action}`}
+      data-testid={`agent-conversation-${action}`}
       disabled={disabled}
-      title={disabled ? '点点还在回答这个对话' : undefined}
+      title={disabled ? '爪爪还在回答这个对话' : undefined}
       onClick={() => onAction(action)}
     >
       {icon}
@@ -97,8 +97,8 @@ export function DotConversationMenu({ x, y, answering, onAction, onClose }: {
       ref={menuRef}
       role="menu"
       aria-label="对话操作"
-      className="glass-menu-surface dot-conversation-menu"
-      data-testid="dot-conversation-menu"
+      className="glass-menu-surface agent-conversation-menu"
+      data-testid="agent-conversation-menu"
       style={position ? { ...position, visibility: 'visible' } : { left: 0, top: 0, visibility: 'hidden' }}
       onKeyDown={onKeyDown}
       onContextMenu={(event) => event.preventDefault()}
@@ -106,7 +106,7 @@ export function DotConversationMenu({ x, y, answering, onAction, onClose }: {
       <div className="glass-menu-content">
         {item('rename', <PencilLine size={14} aria-hidden="true" />, '重命名')}
         {item('save', <Lightbulb size={14} aria-hidden="true" />, '存入灵感库', answering)}
-        <div role="separator" className="dot-conversation-menu-separator" />
+        <div role="separator" className="agent-conversation-menu-separator" />
         {item('delete', <Trash2 size={14} aria-hidden="true" />, '删除', answering)}
       </div>
     </div>,

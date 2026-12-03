@@ -18,7 +18,6 @@ import { VkSidecarError } from './vk-sidecar.mjs'
 import { VkRuntimeError } from './vk-runtime.mjs'
 import { VkCapabilityPackError, getCapabilityPack, projectCapabilityPacks } from './vk-capability-packs.mjs'
 import { WechatArticleError, fetchWechatArticle, requestArticleImage } from './wechat-article.mjs'
-import { XhsImageError, requestXhsImage } from './xhs-image.mjs'
 import { createXhsAccountMemory } from './xhs-account.mjs'
 import { checkOpencliRelease } from './opencli-release.mjs'
 import { OpencliUpdateError, createOpencliUpdate } from './opencli-update.mjs'
@@ -68,6 +67,11 @@ const VK_ROUTES = [
   { method: 'POST', pattern: /^\/vk\/v1\/providers\/test$/, target: () => '/api/providers/test', kind: 'json' },
   { method: 'POST', pattern: /^\/vk\/v1\/providers\/reveal$/, target: () => '/api/providers/reveal', kind: 'json' },
   { method: 'POST', pattern: /^\/vk\/v1\/providers\/cc-switch$/, target: () => '/api/providers/cc-switch', kind: 'json' },
+  // 爪爪对话:素材列表透传 ?q=&limit=;提问、轮询、停止。不挂 tap,与 job shadow 无关。
+  { method: 'GET', pattern: /^\/vk\/v1\/agent\/materials$/, target: (_m, url) => `/api/agent/materials${url.search}` },
+  { method: 'POST', pattern: /^\/vk\/v1\/agent\/turns$/, target: () => '/api/agent/turns', kind: 'json' },
+  { method: 'GET', pattern: /^\/vk\/v1\/agent\/turns\/([^/]+)$/, target: (m) => `/api/agent/turns/${m[1]}` },
+  { method: 'POST', pattern: /^\/vk\/v1\/agent\/turns\/([^/]+)\/cancel$/, target: (m) => `/api/agent/turns/${m[1]}/cancel`, kind: 'json' },
 ]
 
 function matchVkRoute(method, pathname) {
@@ -243,9 +247,8 @@ export function createHostServer({
   opencliRuntime = null,
   opencliUpdateOptions = {},
   inspirationStore = null,
-  dotHistoryStore = null,
+  agentHistoryStore = null,
   wechatArticle = { fetchWechatArticle, requestArticleImage },
-  xhsImage = { requestXhsImage },
   // 「登录信息」里小红书账号所在地区;不给就只记在内存里(测试、开发直连)
   xhsAccount = createXhsAccountMemory(),
   // 给 OpenCLI 子进程的代理环境变量;装机版接的是系统代理(system-proxy.mjs),不给就不加
@@ -578,16 +581,16 @@ export function createHostServer({
         return
       }
 
-      // 点点对话记录整份读写,落在爪爪数据目录下的文件里(见 dot-history-store.mjs)。
-      if (url.pathname === '/dot/history' && (request.method === 'GET' || request.method === 'PUT')) {
-        if (!dotHistoryStore) {
-          writeJson(response, 503, { error: '点点对话记录存储未接线', reasonCode: 'not-configured' })
+      // 爪爪对话记录整份读写,落在爪爪数据目录下的文件里(见 agent-history-store.mjs)。
+      if (url.pathname === '/agent/history' && (request.method === 'GET' || request.method === 'PUT')) {
+        if (!agentHistoryStore) {
+          writeJson(response, 503, { error: '爪爪对话记录存储未接线', reasonCode: 'not-configured' })
           return
         }
         if (request.method === 'GET') {
-          writeJson(response, 200, await dotHistoryStore.read())
+          writeJson(response, 200, await agentHistoryStore.read())
         } else {
-          writeJson(response, 200, await dotHistoryStore.write(await readJson(request, dotHistoryStore.maxBytes)))
+          writeJson(response, 200, await agentHistoryStore.write(await readJson(request, agentHistoryStore.maxBytes)))
         }
         return
       }
@@ -598,18 +601,6 @@ export function createHostServer({
         response.writeHead(upstream.status, {
           'Content-Type': upstream.headers.get('content-type') ?? 'application/octet-stream',
           'Cache-Control': 'private, max-age=300',
-        })
-        response.end(buffer)
-        return
-      }
-
-      // 点点引用的笔记配图、作者头像(只放行小红书图床)
-      if (url.pathname === '/xhs-image' && request.method === 'GET') {
-        const upstream = await xhsImage.requestXhsImage(url.searchParams.get('url') ?? '')
-        const buffer = Buffer.from(await upstream.arrayBuffer())
-        response.writeHead(upstream.status, {
-          'Content-Type': upstream.headers.get('content-type') ?? 'application/octet-stream',
-          'Cache-Control': 'private, max-age=3600',
         })
         response.end(buffer)
         return
@@ -775,7 +766,6 @@ export function createHostServer({
           || error instanceof VkRuntimeError
           || error instanceof VkCapabilityPackError
           || error instanceof WechatArticleError
-          || error instanceof XhsImageError
           || error instanceof DocumentStoreError
           || error instanceof OpencliUpdateError
           ? error.statusCode

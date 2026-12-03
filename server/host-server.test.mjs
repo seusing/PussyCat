@@ -123,19 +123,6 @@ describe('wechat article routes', () => {
     expect(wechatArticle.requestArticleImage).toHaveBeenCalledWith('https://mmbiz.qpic.cn/a.jpg')
   })
 
-  it('serves 小红书 images through their own allowlisted proxy', async () => {
-    const xhsImage = { requestXhsImage: vi.fn(async () => new Response('note-image', { status: 200, headers: { 'content-type': 'image/webp' } })) }
-    const { baseUrl } = await setup({ xhsImage })
-    const remote = 'https://ci.xiaohongshu.com/1040g2sg31sd47j98lke05n9dg6qlmt5sus1h7s0?imageView2/2/w/400/format/webp'
-
-    const image = await fetch(`${baseUrl}/xhs-image?url=${encodeURIComponent(remote)}`, { headers: { Origin: origin } })
-    expect(image.headers.get('content-type')).toBe('image/webp')
-    expect(await image.text()).toBe('note-image')
-    expect(xhsImage.requestXhsImage).toHaveBeenCalledWith(remote)
-    const anonymous = await fetch(`${baseUrl}/xhs-image?url=${encodeURIComponent(remote)}`)
-    expect(anonymous.status).toBe(403)
-  })
-
   it('rejects requests from origins that are not allowed', async () => {
     const wechatArticle = { fetchWechatArticle: vi.fn(), requestArticleImage: vi.fn() }
     const { baseUrl } = await setup({ wechatArticle })

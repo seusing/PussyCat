@@ -426,6 +426,54 @@ describe('/vk/v1 proxy', () => {
     expect(vkJobShadow.list()).toHaveLength(0)
   })
 
+  it('转发爪爪对话的四条路由:素材列表带上查询参数,两个 POST 原样转发请求体,不碰 job shadow', async () => {
+    const vkJobShadow = createVkJobShadow({})
+    const { baseUrl, vkSidecar } = await setup({ vkJobShadow })
+    vkSidecar.respond('POST /api/agent/turns', { turn_id: 'turn-1' }, { status: 202 })
+    vkSidecar.respond('GET /api/agent/turns/turn-1', { turn_id: 'turn-1', status: 'running', text: '先' })
+    vkSidecar.respond('POST /api/agent/turns/turn-1/cancel', { cancelled: true })
+
+    const materials = await fetch(`${baseUrl}/vk/v1/agent/materials?q=${encodeURIComponent('面试')}&limit=5`, { headers: { Origin: ORIGIN } })
+    expect(materials.status).toBe(200)
+    expect(vkSidecar.requests.at(-1).path).toBe(`/api/agent/materials?q=${encodeURIComponent('面试')}&limit=5`)
+
+    const question = { question: '面试前要准备什么', job_ids: ['job-1'], history: [] }
+    const asked = await fetch(`${baseUrl}/vk/v1/agent/turns`, { method: 'POST', headers: jsonHeaders(), body: JSON.stringify(question) })
+    expect(asked.status).toBe(202)
+    expect(await asked.json()).toEqual({ turn_id: 'turn-1' })
+    expect(vkSidecar.requests.at(-1).path).toBe('/api/agent/turns')
+    expect(JSON.parse(vkSidecar.requests.at(-1).init.body)).toEqual(question)
+
+    const polled = await fetch(`${baseUrl}/vk/v1/agent/turns/turn-1`, { headers: { Origin: ORIGIN } })
+    expect(await polled.json()).toMatchObject({ status: 'running', text: '先' })
+
+    const cancelled = await fetch(`${baseUrl}/vk/v1/agent/turns/turn-1/cancel`, { method: 'POST', headers: jsonHeaders(), body: '{}' })
+    expect(await cancelled.json()).toEqual({ cancelled: true })
+    expect(vkSidecar.requests.at(-1).path).toBe('/api/agent/turns/turn-1/cancel')
+    expect(vkJobShadow.list()).toHaveLength(0)
+  })
+
+  it('爪爪对话路由只开这四条:方法不对、路径多一截都不转发', async () => {
+    const { baseUrl, vkSidecar } = await setup()
+    const cases = [
+      ['POST', '/vk/v1/agent/materials'],
+      ['GET', '/vk/v1/agent/turns'],
+      ['POST', '/vk/v1/agent/turns/turn-1'],
+      ['GET', '/vk/v1/agent/turns/turn-1/cancel'],
+      ['GET', '/vk/v1/agent/turns/turn-1/extra'],
+      ['GET', '/vk/v1/agent/history'],
+    ]
+    for (const [method, path] of cases) {
+      const response = await fetch(`${baseUrl}${path}`, {
+        method,
+        headers: jsonHeaders(),
+        ...(method === 'POST' ? { body: '{}' } : {}),
+      })
+      expect(response.status, `${method} ${path}`).toBe(404)
+    }
+    expect(vkSidecar.requests).toHaveLength(0)
+  })
+
   it('forwards the batch cancel route with the encoded batch id and leaves job shadow alone', async () => {
     const vkJobShadow = createVkJobShadow({})
     const { baseUrl, vkSidecar } = await setup({ vkJobShadow })

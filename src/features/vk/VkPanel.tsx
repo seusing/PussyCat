@@ -71,7 +71,7 @@ import { STORYLINE_IN_PROGRESS, VK_STORYLINE_STARTED_EVENT } from './storyline'
 import { VkCapabilityPacksPanel } from './VkCapabilityPacksPanel'
 import { VideoSourceCoverFlow, isXiaohongshuSource } from './VideoSourceCoverFlow'
 import { DotSuggestTip, type XhsParser } from './DotSuggestTip'
-import { DotMascot } from '../dot/DotMascot'
+import { DotMascot } from './DotMascot'
 import { XhsParserLabel } from './XhsParserLabel'
 import { ToggleSwitch } from '../../components/ToggleSwitch'
 import { VkTaskTable } from './VkTaskTable'
@@ -1222,6 +1222,14 @@ export function VkPanel({ baseUrl, selectedJobId, onSelectJob, refreshToken, pro
       setActionError(vkErrorNote(error, '任务详情获取失败'))
     }
   }
+
+  // 爪爪回答里点了 [n]:打开那条任务的结果
+  const focusJob = useAppStore((s) => s.vkFocusJob)
+  useEffect(() => {
+    if (!focusJob) return
+    useAppStore.getState().clearVkFocusJob()
+    void openJob(focusJob)
+  }, [focusJob])   // eslint-disable-line react-hooks/exhaustive-deps
 
   const jobAction = async (jobId: string, action: 'cancel' | 'retry') => {
     setActionError(null)

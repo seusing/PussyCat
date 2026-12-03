@@ -1,9 +1,10 @@
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { Check, ChevronDown, ChevronUp, Minus, Pause, RefreshCw, Send, Square, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronUp, Minus, Pause, PawPrint, RefreshCw, Send, Square, X } from 'lucide-react'
 import {
   JEV_API_STYLE,
+  XHS_DOT_PROFILE,
   fetchVkJob,
   fetchVkJobs,
   fetchVkProviderSettings,
@@ -24,6 +25,7 @@ import {
   VK_OPEN_OUTPUT_EVENT,
 } from './taskUiState'
 import './VkTaskDetailSidebar.css'
+import { MAX_AGENT_MATERIALS, useAgent, type AgentMaterialInput } from '../agent/agentStore'
 import { VkResultActions } from './VkResultActions'
 import { VkStorylineSection } from './VkStorylineSection'
 import { vkJobRowFromView, vkPrimaryOutput, vkTaskResultGroups, type VkTaskResultGroup } from './taskResults'
@@ -1031,6 +1033,29 @@ export function VkTaskDetailSidebar({ jobId, baseUrl, onClose, onJobChange, onJo
   const interrupted = !!job && INTERRUPTED_STATUSES.has(job.status)
   const completedSuccessfully = !!job && SUCCESS_STATUSES.has(job.status)
   const partial = job?.status === 'partial'
+  // 交给爪爪:单条是这条任务,批量是批里已经出了结果的那几条
+  const agentMaterials = useMemo((): AgentMaterialInput[] => {
+    if (!job) return []
+    const parserOf = (profile: unknown) => (profile === XHS_DOT_PROFILE ? 'dot' as const : 'model' as const)
+    const batch = job.batch_id ? { batchId: job.batch_id } : {}
+    if (isBatch) {
+      return batchMembers.filter((member) => producedResult(member.state)).map((member) => ({
+        jobId: member.job_id,
+        title: member.title || member.source || member.job_id,
+        url: member.source,
+        parser: parserOf(member.provider_profile),
+        ...batch,
+      }))
+    }
+    if (!completedSuccessfully) return []
+    return [{
+      jobId: job.job_id,
+      title: job.title?.trim() || currentSource || job.job_id,
+      url: currentSource,
+      parser: parserOf(job.request?.provider_profile),
+      ...batch,
+    }]
+  }, [job, isBatch, batchMembers, completedSuccessfully, currentSource])
   const failed = !!job && (FAILED_STATUSES.has(job.status) || (!active && !interrupted && !completedSuccessfully))
   const stopping = job?.status === 'cancel_requested'
   const showStop = isBatch ? inFlightCount > 0 : active
@@ -1548,6 +1573,17 @@ export function VkTaskDetailSidebar({ jobId, baseUrl, onClose, onJobChange, onJo
                 }))
               }}
             />
+            {agentMaterials.length > 0 && (
+              <button
+                type="button"
+                data-testid="vk-task-agent"
+                title={agentMaterials.length > MAX_AGENT_MATERIALS ? `一次最多交给爪爪 ${MAX_AGENT_MATERIALS} 条，先交前 ${MAX_AGENT_MATERIALS} 条` : undefined}
+                onClick={() => useAgent.getState().handOver(agentMaterials)}
+              >
+                <PawPrint size={15} aria-hidden="true" />
+                <span>交给爪爪</span>
+              </button>
+            )}
           </div>
         </div>
       )}

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { SendHorizontal, Square } from 'lucide-react'
-import { DotAnswer } from './DotAnswer'
-import { DotHistorySidebar } from './DotHistorySidebar'
-import { selectLiveConversationId, useActiveTurns, useDotChat } from './dotChatStore'
-import './DotChatPanel.css'
+import { AgentAnswer } from './AgentAnswer'
+import { AgentHistorySidebar } from './AgentHistorySidebar'
+import { AgentMaterialBar, AgentMaterialPicker } from './AgentMaterials'
+import { selectLiveConversationId, useActiveMaterials, useActiveTurns, useAgent } from './agentStore'
+import './AgentPanel.css'
 
-const EXAMPLE_QUESTION = '推荐几条讲手机剪辑技巧的视频笔记'
 // 面板窄于这个宽度时,对话记录收成图标栏,展开后盖在对话上
 const NARROW_WIDTH = 760
 
@@ -24,23 +24,25 @@ function useNarrow(ref: RefObject<HTMLElement>): boolean {
   return narrow
 }
 
-/** baseUrl:本地服务地址(引用笔记的配图经它取回);演示模式不传。 */
-export function DotChatPanel({ baseUrl }: { baseUrl?: string } = {}) {
+/** 爪爪:拿视频解析的结果做二次分析。左边对话记录,中间对话;素材条和输入框贴底。 */
+export function AgentPanel() {
   const turns = useActiveTurns()
-  const activeId = useDotChat((state) => state.activeId)
-  const busy = useDotChat((state) => state.activeRunId !== null)
-  const answeringHere = useDotChat((state) => {
+  const materials = useActiveMaterials()
+  const activeId = useAgent((state) => state.activeId)
+  const busy = useAgent((state) => state.live !== null)
+  const answeringHere = useAgent((state) => {
     const liveId = selectLiveConversationId(state)
     return liveId !== null && liveId === state.activeId
   })
-  const ask = useDotChat((state) => state.ask)
-  const stop = useDotChat((state) => state.stop)
-  const regenerate = useDotChat((state) => state.regenerate)
+  const ask = useAgent((state) => state.ask)
+  const stop = useAgent((state) => state.stop)
+  const regenerate = useAgent((state) => state.regenerate)
   const [draft, setDraft] = useState('')
   const layoutRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const pinnedRef = useRef(true)
   const narrow = useNarrow(layoutRef)
+  const empty = turns.length === 0 && materials.length === 0
 
   // 换了对话就回到底部
   useEffect(() => {
@@ -52,17 +54,16 @@ export function DotChatPanel({ baseUrl }: { baseUrl?: string } = {}) {
     if (list && pinnedRef.current) list.scrollTop = list.scrollHeight
   }, [turns, activeId])
 
-  const submit = () => {
-    const question = draft.trim()
-    if (!question || busy) return
-    pinnedRef.current = true
-    ask(question)
-    setDraft('')
-  }
-
   const askNow = (question: string) => {
     pinnedRef.current = true
     ask(question)
+  }
+
+  const submit = () => {
+    const question = draft.trim()
+    if (!question || busy) return
+    askNow(question)
+    setDraft('')
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -73,48 +74,47 @@ export function DotChatPanel({ baseUrl }: { baseUrl?: string } = {}) {
   }
 
   return (
-    <div ref={layoutRef} className="dot-layout" data-narrow={narrow || undefined}>
-      <DotHistorySidebar narrow={narrow} />
-      <div className="dot-chat" data-testid="dot-chat">
+    <div ref={layoutRef} className="agent-layout" data-narrow={narrow || undefined}>
+      <AgentHistorySidebar narrow={narrow} />
+      <div className="agent-chat" data-testid="agent-chat">
         <div
           ref={listRef}
-          className="dot-chat-list"
-          data-testid="dot-chat-list"
+          className="agent-chat-list"
+          data-testid="agent-chat-list"
           onScroll={(event) => {
             const list = event.currentTarget
             pinnedRef.current = list.scrollHeight - list.scrollTop - list.clientHeight < 48
           }}
         >
-          {turns.length === 0
+          {empty
             ? (
-              <div className="dot-chat-empty" data-testid="dot-chat-empty">
-                <p>想问点点什么？</p>
-                <button type="button" disabled={busy} onClick={() => askNow(EXAMPLE_QUESTION)}>{EXAMPLE_QUESTION}</button>
+              <div className="agent-chat-empty" data-testid="agent-chat-empty">
+                <p>挑几条解析结果，或贴小红书链接</p>
+                <AgentMaterialPicker className="agent-chat-empty-add" testId="agent-empty-add" />
               </div>
             )
             : turns.map((turn, index) => (
-              <DotAnswer
+              <AgentAnswer
                 key={turn.id}
                 turn={turn}
                 isLast={index === turns.length - 1}
                 busy={busy}
                 onRegenerate={regenerate}
-                onAsk={askNow}
-                baseUrl={baseUrl}
               />
             ))}
         </div>
+        {!empty && <AgentMaterialBar materials={materials} busy={busy} onAsk={askNow} />}
         <form
-          className="dot-chat-composer"
+          className="agent-chat-composer"
           onSubmit={(event) => {
             event.preventDefault()
             submit()
           }}
         >
           <textarea
-            data-testid="dot-chat-input"
-            aria-label="问点点"
-            placeholder="问点点"
+            data-testid="agent-chat-input"
+            aria-label="问爪爪"
+            placeholder="问爪爪"
             rows={2}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
@@ -122,17 +122,17 @@ export function DotChatPanel({ baseUrl }: { baseUrl?: string } = {}) {
           />
           {answeringHere
             ? (
-              <button type="button" className="dot-chat-stop" data-testid="dot-chat-stop" onClick={stop}>
+              <button type="button" className="agent-chat-stop" data-testid="agent-chat-stop" onClick={stop}>
                 <Square size={13} aria-hidden="true" />停止
               </button>
             )
             : (
               <button
                 type="submit"
-                className="dot-chat-send"
-                data-testid="dot-chat-send"
+                className="agent-chat-send"
+                data-testid="agent-chat-send"
                 disabled={!draft.trim() || busy}
-                title={busy ? '点点正在回答另一个对话' : undefined}
+                title={busy ? '爪爪正在回答另一个对话' : undefined}
               >
                 <SendHorizontal size={14} aria-hidden="true" />发送
               </button>

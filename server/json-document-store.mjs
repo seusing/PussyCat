@@ -1,5 +1,5 @@
 // 一份 JSON 文档的本机文件存储:整份读写,由渲染进程持有内存副本、去抖后整份 PUT 过来。
-// 灵感库(inspiration-store.mjs)和点点对话记录(dot-history-store.mjs)都用它。
+// 灵感库(inspiration-store.mjs)和爪爪对话记录(agent-history-store.mjs)都用它。
 //
 // 写入走"临时文件 -> fsync -> rename"原子替换,读者永远只会看到完整的旧版或新版。
 // 每天第一次写入前,把写入前的文件复制成 <文件名>.bak-YYYYMMDD(本地日期),只保留最近 keepBackups 份。

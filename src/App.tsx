@@ -16,9 +16,7 @@ import { VkPanel } from './features/vk/VkPanel'
 import { VkProviderForm } from './features/vk/VkProviderForm'
 import { VkTaskDetailSidebar } from './features/vk/VkTaskDetailSidebar'
 import { InspirationPanel } from './features/inspiration/InspirationPanel'
-import { DotChatPanel } from './features/dot/DotChatPanel'
-import { useDotChat } from './features/dot/dotChatStore'
-import { isDotRunId } from './features/dot/dotProtocol'
+import { AgentPanel } from './features/agent/AgentPanel'
 import {
   isLoginCheckRunId, loginCheckFailure, loginCheckRunId, parseWhoamiResult, siteOfLoginCheckRunId,
 } from './data/loginStatus'
@@ -122,18 +120,9 @@ export default function App({
     // 写清楚以免后人以为这几行是防污染的唯一屏障。
     const offOut = host.onOutput((e) => {
       if (isLoginCheckRunId(e.runId)) return
-      // 点点对话的运行走它自己的通道,不进运行面板
-      if (isDotRunId(e.runId)) {
-        useDotChat.getState().handleOutput(e)
-        return
-      }
       useAppStore.getState().appendOutput(e)
     })
     const offDone = host.onDone((e) => {
-      if (isDotRunId(e.runId)) {
-        useDotChat.getState().handleDone(e)
-        return
-      }
       if (isLoginCheckRunId(e.runId)) {
         const site = siteOfLoginCheckRunId(e.runId) ?? e.runId
         const failure = e.outcome === 'success' ? undefined : loginCheckFailure(e.error)
@@ -156,7 +145,6 @@ export default function App({
   }, [host, catalogSource, mode, setCommands, setCatalogStatus, setMode])
 
   useEffect(() => { useAppStore.getState().hydratePreferences() }, [])
-  useEffect(() => { useDotChat.getState().bindHost(host) }, [host])
 
   useEffect(() => {
     setVisitedModules((current) => current.has(activeModule)
@@ -393,9 +381,6 @@ export default function App({
       <div className="app-page-stack-panel" hidden={activeModule !== 'login'}>
         {(visitedModules.has('login') || activeModule === 'login') && <ModuleErrorBoundary><LoginStatusPanel /></ModuleErrorBoundary>}
       </div>
-      <div className="app-page-stack-panel" hidden={activeModule !== 'dot'}>
-        {(visitedModules.has('dot') || activeModule === 'dot') && <ModuleErrorBoundary><DotChatPanel baseUrl={mode === 'connected' ? baseUrl : undefined} /></ModuleErrorBoundary>}
-      </div>
       <div className="app-page-stack-panel" hidden={activeModule !== 'vk'}>
         {(visitedModules.has('vk') || activeModule === 'vk') && (
           <ModuleErrorBoundary>
@@ -411,6 +396,9 @@ export default function App({
             />
           </ModuleErrorBoundary>
         )}
+      </div>
+      <div className="app-page-stack-panel" hidden={activeModule !== 'agent'}>
+        {(visitedModules.has('agent') || activeModule === 'agent') && <ModuleErrorBoundary><AgentPanel /></ModuleErrorBoundary>}
       </div>
       <div className="app-page-stack-panel" hidden={activeModule !== 'providers'}>
         {(visitedModules.has('providers') || activeModule === 'providers') && (

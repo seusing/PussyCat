@@ -227,6 +227,14 @@ test('默认两栏都显示:grid 列模板含五段,两条分隔条都在,两个
   expect(screen.getByTestId('toggle-runs')).toHaveAttribute('aria-pressed', 'true')
 })
 
+test('模块导航有「爪爪」,排在视频解析后面;没有「点点」', () => {
+  renderShell()
+  const tabs = screen.getByTestId('module-tabs')
+  expect(within(tabs).getAllByRole('button').map((button) => button.textContent)).toEqual(['灵感库', '登录信息', '视频解析', '爪爪', '模型配置'])
+  expect(screen.getByTestId('module-tab-agent')).toHaveAttribute('title', '爪爪')
+  expect(tabs).not.toHaveTextContent('点点')
+})
+
 test('header shows the active module title without the duplicated brand label', () => {
   useAppStore.setState({ activeModule: 'providers' })
   renderShell()

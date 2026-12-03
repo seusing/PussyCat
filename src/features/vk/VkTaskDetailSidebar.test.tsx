@@ -8,6 +8,7 @@ import { VkTaskDetailSidebar } from './VkTaskDetailSidebar'
 import { SESSION_REACQUIRE_TEXT } from './vkErrors'
 import type { VkJobView } from '../../host/vkClient'
 import { useAppStore } from '../../store/appStore'
+import { REFINE_QUESTION, resetAgentForTests, selectActiveConversation, useAgent } from '../agent/agentStore'
 
 const BASE = 'http://127.0.0.1:17373'
 
@@ -3374,5 +3375,86 @@ describe('批量任务的整批停止、重提入口与计费确认', () => {
       expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
       await waitFor(() => expect(api.posts).toEqual(['/vk/v1/jobs/m-0/retry']))
     })
+  })
+})
+
+describe('交给爪爪', () => {
+  afterEach(() => {
+    resetAgentForTests()
+    useAppStore.setState({ activeModule: 'commands' })
+  })
+
+  type Row = { job_id: string; status: string; source: string; title?: string; provider_profile?: string; batch_id?: string | null }
+
+  /** 列表与详情都按 rows 回;记下发给爪爪的提问。 */
+  function stubAgentApi(rows: Row[]) {
+    const asked: unknown[] = []
+    const view = (row: Row) => ({
+      job_id: row.job_id, kind: 'run', status: row.status, title: row.title,
+      submitted_at: '2026-12-01T10:00:00Z', finished_at: '2026-12-01T10:01:00Z',
+      parent_job_id: null, batch_id: row.batch_id ?? null, cache_bypass: false,
+      request: { source: row.source, preset: 'quick-summary', ...(row.provider_profile ? { provider_profile: row.provider_profile } : {}) },
+      outputs: { note_path: `outputs/${row.job_id}.md` },
+    })
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input)).pathname
+      if (path === '/vk/v1/agent/turns' && init?.method === 'POST') {
+        asked.push(JSON.parse(String(init.body)))
+        return new Response(JSON.stringify({ turn_id: 'turn-1' }), { status: 202 })
+      }
+      if (path.startsWith('/vk/v1/agent/turns/')) {
+        return new Response(JSON.stringify({ turn_id: 'turn-1', status: 'running', step: '', text: '', materials: [], skipped: [], cost_cny: null, error: null }))
+      }
+      if (path === '/vk/v1/providers') return new Response(JSON.stringify({ channels: [], roles: {} }))
+      if (path === '/vk/v1/jobs') return new Response(JSON.stringify(rows.map((row) => ({ ...view(row), source: row.source, provider_profile: row.provider_profile }))))
+      const row = rows.find((item) => path === `/vk/v1/jobs/${item.job_id}`)
+      return new Response(JSON.stringify(row ? view(row) : {}), { status: row ? 200 : 404 })
+    }))
+    return { asked }
+  }
+
+  it('完成的任务旁有「交给爪爪」:点了新建对话带上这条,发「提炼」,切到爪爪页', async () => {
+    useAgent.setState({ baseUrl: BASE })
+    const api = stubAgentApi([{
+      job_id: 'note-1', status: 'done', title: '黄金笔记', source: 'https://www.xiaohongshu.com/explore/abc', provider_profile: 'xiaohongshu_dot',
+    }])
+    render(<VkTaskDetailSidebar jobId="note-1" baseUrl={BASE} onClose={() => {}} />)
+
+    fireEvent.click(await screen.findByRole('button', { name: '交给爪爪' }))
+
+    const conversation = selectActiveConversation(useAgent.getState())
+    expect(conversation?.materials).toEqual([
+      { jobId: 'note-1', title: '黄金笔记', url: 'https://www.xiaohongshu.com/explore/abc', parser: 'dot', state: 'ready' },
+    ])
+    expect(conversation?.turns.map((turn) => turn.question)).toEqual([REFINE_QUESTION])
+    expect(useAppStore.getState().activeModule).toBe('agent')
+    await waitFor(() => expect(api.asked).toEqual([{ question: REFINE_QUESTION, job_ids: ['note-1'] }]))
+  })
+
+  it('批量任务交的是批里已经出了结果的成员,失败和还在跑的不交', async () => {
+    useAgent.setState({ baseUrl: BASE })
+    const api = stubAgentApi([
+      { job_id: 'b-1', status: 'done', title: '甲', source: 'https://www.xiaohongshu.com/explore/1', provider_profile: 'xiaohongshu_dot', batch_id: 'batch-x' },
+      { job_id: 'b-2', status: 'failed', source: 'https://example.com/two', batch_id: 'batch-x' },
+      { job_id: 'b-3', status: 'partial', source: 'https://example.com/three', batch_id: 'batch-x' },
+      { job_id: 'b-4', status: 'running', source: 'https://example.com/four', batch_id: 'batch-x' },
+    ])
+    render(<VkTaskDetailSidebar jobId="b-2" baseUrl={BASE} onClose={() => {}} />)
+
+    await screen.findByTestId('vk-task-detail-sources')
+    fireEvent.click(await screen.findByRole('button', { name: '交给爪爪' }))
+
+    expect(selectActiveConversation(useAgent.getState())?.materials).toEqual([
+      { jobId: 'b-1', title: '甲', url: 'https://www.xiaohongshu.com/explore/1', parser: 'dot', batchId: 'batch-x', state: 'ready' },
+      { jobId: 'b-3', title: 'https://example.com/three', url: 'https://example.com/three', parser: 'model', batchId: 'batch-x', state: 'ready' },
+    ])
+    await waitFor(() => expect(api.asked).toEqual([{ question: REFINE_QUESTION, job_ids: ['b-1', 'b-3'] }]))
+  })
+
+  it('没有完成的单条任务没有「交给爪爪」', async () => {
+    stubAgentApi([{ job_id: 'bad-1', status: 'failed', source: 'https://example.com/bad' }])
+    render(<VkTaskDetailSidebar jobId="bad-1" baseUrl={BASE} onClose={() => {}} />)
+    await screen.findByRole('button', { name: '重试' })
+    expect(screen.queryByRole('button', { name: '交给爪爪' })).not.toBeInTheDocument()
   })
 })

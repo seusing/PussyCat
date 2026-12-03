@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { InlineLoader } from 'generative-loaders'
-import { AnimatePresence } from 'motion/react'
 import 'generative-loaders/styles.css'
 import {
   Clapperboard,
@@ -11,10 +10,9 @@ import {
   PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
+  PawPrint,
   SlidersHorizontal,
 } from 'lucide-react'
-import { DotMascot } from '../features/dot/DotMascot'
-import { DotNavIcon } from '../features/dot/DotNavIcon'
 import { SystemHealthPill } from './SystemHealthPill'
 import { NotificationBell } from './NotificationBell'
 import { computeToastLane } from './toastLane'
@@ -33,8 +31,8 @@ import type { LayoutSnapshot } from '../data/layout'
 const MODULES = [
   { key: 'commands' as const, label: '灵感库', icon: Lightbulb },
   { key: 'login' as const, label: '登录信息', icon: KeyRound },
-  { key: 'dot' as const, label: '点点', icon: DotNavIcon },
   { key: 'vk' as const, label: '视频解析', icon: Clapperboard },
+  { key: 'agent' as const, label: '爪爪', icon: PawPrint },
   { key: 'providers' as const, label: '模型配置', icon: SlidersHorizontal },
 ]
 
@@ -315,9 +313,6 @@ export default function AppShell({
             )}
             <div ref={titleRef} data-testid="app-header-title">
               <strong>{activeLabel}</strong>
-              <AnimatePresence initial={false}>
-                {activeModule === 'dot' && <DotMascot key="header-dot-mascot" size={22} testId="app-header-dot-mascot" className="app-header-mascot" />}
-              </AnimatePresence>
             </div>
           </div>
           <div ref={actionsRef} data-testid="app-header-actions" className="app-header-actions">

@@ -617,8 +617,6 @@ select:focus-visible {
 .app-header-primary > div { display: flex; min-width: 0; align-items: baseline; gap: 9px; }
 .app-header-primary span { color: #6f7888; font-size: 11px; text-transform: uppercase; }
 .app-header-primary strong { overflow: hidden; color: #eef0f4; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
-/* 点点页标题旁的点点:与标题文字居中对齐(容器按基线对齐,没有文字的图标会被顶到基线上方) */
-.app-header-primary .app-header-mascot { align-self: center; }
 
 .app-icon-button,
 .inspiration-breadcrumb > button,
