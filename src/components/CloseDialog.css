@@ -1,0 +1,56 @@
+/* 盖过启动页(3000):启动页还在时点关闭也得能选 */
+.close-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 3100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.close-dialog {
+  width: 100%;
+  max-width: 400px;
+  border-radius: 14px;
+  padding: 20px;
+  outline: none;
+}
+
+.close-dialog__title {
+  margin: 0 0 20px;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--color-fg);
+}
+
+.close-dialog__footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.close-dialog__remember {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: auto;
+  font-size: 13px;
+  color: var(--color-fg-dim);
+  cursor: pointer;
+}
+
+.close-dialog__remember input { accent-color: var(--color-accent); }
+
+.close-dialog__quit {
+  height: 36px;
+  padding: 0 16px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-fg-dim);
+  font-size: 14px;
+  cursor: pointer;
+  transition: color 120ms ease, border-color 120ms ease;
+}
+
+.close-dialog__quit:hover { color: var(--color-fg); border-color: var(--color-fg-dim); }

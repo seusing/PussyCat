@@ -30,6 +30,9 @@ export type DesktopNotice = { title: string; body: string }
 const statusOf = (row: Pick<VkJobRow, 'status'>) => row.status.trim().toLowerCase()
 const taskKey = (row: VkJobRow) => row.logicalTaskId ?? row.job_id
 
+/** 这条任务还在排队或进行中。 */
+export const isActiveJobStatus = (status: string) => ACTIVE_JOB_STATUSES.has(status.trim().toLowerCase())
+
 /** 按逻辑任务(批次折成一行后的行)记下当前状态,供下一次轮询比对。 */
 export function snapshotJobStatuses(rows: readonly VkJobRow[]): Map<string, string> {
   return new Map(rows.map((row) => [taskKey(row), statusOf(row)]))

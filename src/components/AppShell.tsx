@@ -13,6 +13,7 @@ import {
   PawPrint,
   SlidersHorizontal,
 } from 'lucide-react'
+import { AppMascot } from './mascot/AppMascot'
 import { SystemHealthPill } from './SystemHealthPill'
 import { NotificationBell } from './NotificationBell'
 import { computeToastLane } from './toastLane'
@@ -264,7 +265,7 @@ export default function AppShell({
       <aside data-testid="app-sidebar" className="app-sidebar" data-sidebar-collapsed={sidebarCollapsed}>
         <div className="app-brand">
           <span className="app-brand-mark">
-            <img data-testid="app-brand-icon" src="/app-icon.png" alt="" aria-hidden="true" className="h-full w-full object-cover" />
+            <AppMascot size={34} testId="app-brand-icon" />
           </span>
           <span className="sidebar-label"><strong>爪爪</strong><small data-testid="app-version">{APP_VERSION_LABEL}</small></span>
         </div>

@@ -1,6 +1,7 @@
 /// <reference types="vitest/config" />
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
@@ -33,6 +34,15 @@ export default defineConfig(({ mode }) => {
       __APP_BUILD_DATE__: JSON.stringify(build.date),
     },
     plugins: [react(), tailwindcss()],
+    build: {
+      rollupOptions: {
+        // 主窗口和桌面爪爪(src-tauri/src/background.rs 建的 pet 窗口)各一个页面
+        input: {
+          main: fileURLToPath(new URL('./index.html', import.meta.url)),
+          pet: fileURLToPath(new URL('./pet.html', import.meta.url)),
+        },
+      },
+    },
     test: {
       environment: 'jsdom',
       globals: true,

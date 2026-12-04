@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { AppMascot } from './mascot/AppMascot'
 import Prism from './Prism'
 import './StartupSplash.css'
 
@@ -60,7 +61,7 @@ export function StartupSplash({ children }: { children: ReactNode }) {
             </div>
           )}
           <div className="startup-splash__brand">
-            <img className="startup-splash__icon" src="/app-icon.png" alt="" aria-hidden="true" />
+            <AppMascot size={76} testId="startup-splash-mascot" />
             <strong className="startup-splash__name">爪爪</strong>
             <span className="startup-splash__tagline">把值得回看的视频、来源和想法放在一个地方。</span>
             <span className="startup-splash__hint">按任意键进入</span>

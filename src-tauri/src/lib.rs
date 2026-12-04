@@ -1,3 +1,4 @@
+mod background;
 mod host_supervisor;
 
 use std::sync::Mutex;
@@ -126,7 +127,10 @@ fn spawn_boot(app: &tauri::AppHandle) {
                 // 退出会走 RunEvent::Exit → shutdown(handle),Host 一并收掉。
                 log::error!("[boot] 主窗创建失败,退出: {e}");
                 app.exit(1);
+                return;
             }
+            // 托盘只跟着主窗出现:错误页那一支关掉窗口就该退出,不留在后台。
+            background::install(&app, boot_script(port, pid));
         }
         Err(error) => {
             log::error!("[boot] Host 启动失败[{}]: {error}", error.kind());
@@ -291,13 +295,13 @@ pub fn run() {
         // (顺序保证来自"插件初始化早于 setup 钩子",**不是**来自 `.plugin()` 之间的先后。)
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             // 主窗**或**错误窗:启动失败时压根没有 "main",只认 main 的话第二次点图标毫无反应。
-            for label in [MAIN_WINDOW_LABEL, ERROR_WINDOW_LABEL] {
-                if let Some(window) = app.get_webview_window(label) {
-                    let _ = window.show();
-                    let _ = window.unminimize();
-                    let _ = window.set_focus();
-                    break;
-                }
+            if app.get_webview_window(MAIN_WINDOW_LABEL).is_some() {
+                // 主窗可能正藏在托盘里、桌面上是爪爪:收起爪爪再显示主窗。
+                background::reveal_main(app);
+            } else if let Some(window) = app.get_webview_window(ERROR_WINDOW_LABEL) {
+                let _ = window.show();
+                let _ = window.unminimize();
+                let _ = window.set_focus();
             }
         }))
         .plugin(tauri_plugin_dialog::init())
@@ -337,6 +341,22 @@ pub fn run() {
                 .expect("错误页响应由常量构成,构造不会失败")
         })
         .manage(HostState::default())
+        .manage(background::BackgroundState::default())
+        // 主窗的关闭按钮不直接关:按记住的去向最小化到托盘、退出,或先问页面。
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == MAIN_WINDOW_LABEL {
+                    background::on_main_close_requested(window, api);
+                }
+            }
+        })
+        // 托盘菜单和桌面爪爪的右键菜单都在这里处理。
+        .on_menu_event(background::on_menu_event)
+        .invoke_handler(tauri::generate_handler![
+            background::close_main,
+            background::show_main,
+            background::pet_menu
+        ])
         .setup(|app| {
             // 只负责点火。判定、建窗全在后台线程里,主线程立刻回去泵事件循环
             // —— 这就是"失败路径不再冻结白窗"的全部机制。

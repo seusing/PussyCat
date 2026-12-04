@@ -1,4 +1,4 @@
-// 由 src-tauri/icons/source/app-icon.svg 生成 Tauri 全套图标与 public/app-icon.png。
+// 由 src-tauri/icons/source/app-icon.svg 生成 Tauri 全套图标。
 import { chromium } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -20,7 +20,6 @@ try {
   }
   const master = join(tmp, 'app-icon.png')
   await render(1024, master)
-  await render(512, join(root, 'public/app-icon.png'))
   execFileSync(process.execPath, [join(root, 'node_modules/@tauri-apps/cli/tauri.js'), 'icon', master, '-o', join(root, 'src-tauri/icons')], { stdio: 'inherit' })
 } finally {
   await browser.close()

@@ -25,7 +25,8 @@ log = "0.4"
 # Windows verbatim 路径(`\\?\C:\…`)还原成普通路径:node 不认 verbatim,见 lib.rs `node_friendly`。
 # (已在依赖树里,tauri 自己也用它,不引入新的编译代价。)
 dunce = "1"
-tauri = { version = "2.11.3", features = [] }
+# tray-icon:关闭到托盘(background.rs)。
+tauri = { version = "2.11.3", features = ["tray-icon"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
 tauri-plugin-log = "2"

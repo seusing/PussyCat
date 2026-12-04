@@ -48,11 +48,6 @@
   animation: startup-splash-rise 900ms cubic-bezier(.22, 1, .36, 1) 150ms both;
 }
 
-.startup-splash__icon {
-  width: 64px;
-  height: 64px;
-}
-
 .startup-splash__name {
   margin-top: 6px;
   color: #eef1f6;

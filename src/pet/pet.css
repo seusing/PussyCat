@@ -1,0 +1,30 @@
+/* 桌面爪爪的窗口是透明的 160×160:只画爪爪,不要任何底色 */
+html,
+body,
+#pet {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+body {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.pet {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+/* 脸的中心放在窗口中线偏下:上方留出跳跃、思考的点和 z 的地方,转圈时耳尖也不出窗口 */
+.pet .zhua-mascot {
+  position: absolute;
+  left: calc(50% - 52px);
+  top: 40px;
+  cursor: pointer;
+  filter: drop-shadow(0 4px 8px rgb(0 0 0 / 28%));
+}

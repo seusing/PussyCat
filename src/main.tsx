@@ -2,10 +2,11 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import { StartupSplash } from './components/StartupSplash'
+import { CloseDialog } from './components/CloseDialog'
 import { createHostSelection } from './host'
 import { connectInspirationLibrary } from './features/inspiration/inspirationLibrary'
 import { createHostInspirationPersistence } from './features/inspiration/inspirationHostClient'
-import { installExternalLinkHandler } from './lib/externalLinks'
+import { installExternalLinkHandler, isDesktopShell } from './lib/externalLinks'
 import { connectAgentHistory } from './features/agent/agentStore'
 import { createHostAgentHistoryPersistence } from './features/agent/agentHistory'
 import './index.css'
@@ -36,5 +37,6 @@ createRoot(document.getElementById('root')!).render(
         baseUrl={hostSelection.baseUrl}
       />
     </StartupSplash>
+    {isDesktopShell() && <CloseDialog />}
   </StrictMode>,
 )
