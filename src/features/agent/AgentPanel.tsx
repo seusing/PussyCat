@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
-import { SendHorizontal, Square } from 'lucide-react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { AgentAnswer } from './AgentAnswer'
+import { AgentComposer } from './AgentComposer'
 import { AgentHistorySidebar } from './AgentHistorySidebar'
 import { AgentMaterialBar, AgentMaterialPicker } from './AgentMaterials'
 import { selectLiveConversationId, useActiveMaterials, useActiveTurns, useAgent } from './agentStore'
@@ -37,7 +37,6 @@ export function AgentPanel() {
   const ask = useAgent((state) => state.ask)
   const stop = useAgent((state) => state.stop)
   const regenerate = useAgent((state) => state.regenerate)
-  const [draft, setDraft] = useState('')
   const layoutRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const pinnedRef = useRef(true)
@@ -59,20 +58,6 @@ export function AgentPanel() {
     ask(question)
   }
 
-  const submit = () => {
-    const question = draft.trim()
-    if (!question || busy) return
-    askNow(question)
-    setDraft('')
-  }
-
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault()
-      submit()
-    }
-  }
-
   return (
     <div ref={layoutRef} className="agent-layout" data-narrow={narrow || undefined}>
       <AgentHistorySidebar narrow={narrow} />
@@ -90,7 +75,7 @@ export function AgentPanel() {
             ? (
               <div className="agent-chat-empty" data-testid="agent-chat-empty">
                 <p>挑几条解析结果，或贴小红书链接</p>
-                <AgentMaterialPicker className="agent-chat-empty-add" testId="agent-empty-add" />
+                <AgentMaterialPicker className="agent-chat-empty-add" testId="agent-empty-add" replacedOnAdd />
               </div>
             )
             : turns.map((turn, index) => (
@@ -104,40 +89,7 @@ export function AgentPanel() {
             ))}
         </div>
         {!empty && <AgentMaterialBar materials={materials} busy={busy} onAsk={askNow} />}
-        <form
-          className="agent-chat-composer"
-          onSubmit={(event) => {
-            event.preventDefault()
-            submit()
-          }}
-        >
-          <textarea
-            data-testid="agent-chat-input"
-            aria-label="问爪爪"
-            placeholder="问爪爪"
-            rows={2}
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={onKeyDown}
-          />
-          {answeringHere
-            ? (
-              <button type="button" className="agent-chat-stop" data-testid="agent-chat-stop" onClick={stop}>
-                <Square size={13} aria-hidden="true" />停止
-              </button>
-            )
-            : (
-              <button
-                type="submit"
-                className="agent-chat-send"
-                data-testid="agent-chat-send"
-                disabled={!draft.trim() || busy}
-                title={busy ? '爪爪正在回答另一个对话' : undefined}
-              >
-                <SendHorizontal size={14} aria-hidden="true" />发送
-              </button>
-            )}
-        </form>
+        <AgentComposer busy={busy} answering={answeringHere} onSend={askNow} onStop={stop} />
       </div>
     </div>
   )

@@ -88,12 +88,44 @@ export function positionMenu(trigger: HTMLElement, menu: HTMLElement): MenuPosit
   return { top, left, width, maxHeight }
 }
 
+/**
+ * 盖住触发按钮的浮层(从按钮里展开的那种):下面放得下就顶端与按钮顶端对齐往下长,
+ * 否则底端与按钮底端对齐往上长;左端与按钮左端对齐;都夹在视口内。
+ */
+export function positionOver(trigger: HTMLElement, menu: HTMLElement): MenuPosition {
+  const margin = 8
+  const rect = trigger.getBoundingClientRect()
+  const naturalHeight = Math.max(menu.scrollHeight, menu.getBoundingClientRect().height)
+  const width = Math.min(Math.max(rect.width, menu.scrollWidth, 160), Math.max(160, window.innerWidth - margin * 2))
+  const below = window.innerHeight - rect.top - margin
+  const above = rect.bottom - margin
+  const openAbove = below < Math.min(naturalHeight, 220) && above > below
+  const maxHeight = Math.max(80, openAbove ? above : below)
+  const shownHeight = Math.min(naturalHeight, maxHeight)
+  const top = openAbove ? Math.max(margin, rect.bottom - shownHeight) : Math.min(rect.top, window.innerHeight - margin - shownHeight)
+  const left = Math.max(margin, Math.min(rect.left, window.innerWidth - margin - width))
+  return { top, left, width, maxHeight }
+}
+
+/** 浮在面板旁边的卡片:放在面板右侧、顶端与 anchor 对齐;右边放不下就放左侧;上下不超出视口。 */
+export function positionBeside(anchor: HTMLElement, panel: HTMLElement, card: HTMLElement): { top: number; left: number } {
+  const gap = 8
+  const margin = 8
+  const row = anchor.getBoundingClientRect()
+  const box = panel.getBoundingClientRect()
+  const { width, height } = card.getBoundingClientRect()
+  const left = box.right + gap + width <= window.innerWidth - margin ? box.right + gap : Math.max(margin, box.left - gap - width)
+  const top = Math.max(margin, Math.min(row.top, window.innerHeight - margin - height))
+  return { top, left }
+}
+
 export function usePortalMenu(
   open: boolean,
   triggerRef: RefObject<HTMLElement | null>,
   menuRef: RefObject<HTMLDivElement | null>,
   close: () => void,
   layoutKey?: string,
+  place: (trigger: HTMLElement, menu: HTMLElement) => MenuPosition = positionMenu,
 ): MenuPosition | null {
   const [position, setPosition] = useState<MenuPosition | null>(null)
   useLayoutEffect(() => {
@@ -101,8 +133,8 @@ export function usePortalMenu(
       setPosition(null)
       return
     }
-    setPosition(positionMenu(triggerRef.current, menuRef.current))
-  }, [open, triggerRef, menuRef, layoutKey])
+    setPosition(place(triggerRef.current, menuRef.current))
+  }, [open, triggerRef, menuRef, layoutKey, place])
   useEffect(() => {
     if (!open) return
     const onPointerDown = (event: PointerEvent) => {
@@ -110,7 +142,7 @@ export function usePortalMenu(
       if (!triggerRef.current?.contains(target) && !menuRef.current?.contains(target)) close()
     }
     const onViewportChange = () => {
-      if (triggerRef.current && menuRef.current) setPosition(positionMenu(triggerRef.current, menuRef.current))
+      if (triggerRef.current && menuRef.current) setPosition(place(triggerRef.current, menuRef.current))
     }
     document.addEventListener('pointerdown', onPointerDown)
     window.addEventListener('resize', onViewportChange)
@@ -120,7 +152,7 @@ export function usePortalMenu(
       window.removeEventListener('resize', onViewportChange)
       window.removeEventListener('scroll', onViewportChange, true)
     }
-  }, [open, close, triggerRef, menuRef])
+  }, [open, close, triggerRef, menuRef, place])
   return position
 }
 

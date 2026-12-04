@@ -577,6 +577,8 @@ export interface VkAgentMaterial {
   platform: string
   parser: VkAgentParser
   finished_at: string
+  /** 笔记开头的纯文本(引擎 1.20.0 起才有)。 */
+  excerpt?: string
 }
 
 /** 这一问实际用上的素材;回答里的 [n] 对应这里的 n。 */
@@ -593,6 +595,8 @@ export interface VkAgentTurnRequest {
   /** 最多 12 个;不给时引擎自己按问题检索 5 条。 */
   job_ids?: string[]
   history?: { question: string; answer: string }[]
+  /** 这一问只用这个通道;不给时走深度分析。引擎 1.21.0 起才认。 */
+  channel_id?: string
 }
 
 export type VkAgentTurnStatus = 'running' | 'done' | 'failed' | 'cancelled'

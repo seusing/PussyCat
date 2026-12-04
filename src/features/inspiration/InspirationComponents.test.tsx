@@ -58,8 +58,8 @@ describe('inspiration selectors', () => {
     expect(screen.getByRole('button', { name: '取消删除' })).not.toHaveTextContent('取消')
     expect(onOpen).not.toHaveBeenCalled()
     fireEvent.keyDown(window, { key: 'Escape' })
-    expect(await screen.findByRole('button', { name: '删除笔记 待整理' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '确认删除 待整理' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '删除笔记 待整理' })).toHaveAttribute('aria-expanded', 'false')
+    await waitFor(() => expect(screen.queryByRole('button', { name: '确认删除 待整理' })).not.toBeInTheDocument())
     expect(onDelete).not.toHaveBeenCalled()
   })
 

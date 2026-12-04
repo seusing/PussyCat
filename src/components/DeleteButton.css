@@ -1,0 +1,78 @@
+/*! 删除键,移植自 Rare UI 的 Delete button(https://www.rareui.com/components/deletebutton),版权说明见 DeleteButton.tsx */
+
+.delete-button {
+  position: relative;
+  display: flex;
+  height: 30px;
+  justify-content: flex-end;
+  border-radius: 10px;
+  background: #242a34;
+  color: #9ba5b4;
+}
+.delete-button-trigger {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  place-items: center;
+  border-radius: 10px;
+  color: inherit;
+  padding: 0;
+}
+.delete-button-trigger:hover { color: #fff; }
+.delete-button-trigger:focus-visible,
+.delete-button-circle:focus-visible {
+  outline: 0;
+  box-shadow: 0 0 0 2px #64748b;
+}
+.delete-button-bin { overflow: visible; }
+.delete-button-done,
+.delete-button-accent { stroke: var(--color-danger); }
+
+/* ✓ ✕ 在垃圾桶左边,小三角指向垃圾桶 */
+.delete-button-panel {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  display: flex;
+  width: 64px;
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 10px;
+  background: #171b22;
+}
+.delete-button-notch {
+  position: absolute;
+  top: 50%;
+  right: -5px;
+  width: 6px;
+  height: 10px;
+  background: inherit;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+  translate: 0 -50%;
+}
+.delete-button-slot { display: flex; }
+.delete-button-circle {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border-radius: 50%;
+  background: #242a34;
+  box-shadow: 0 0.5px 1px rgb(0 0 0 / 35%), 0 1.5px 4px rgb(0 0 0 / 25%), inset 0 0.5px 0 rgb(255 255 255 / 7%);
+  color: #9ba5b4;
+  padding: 0;
+  transition: background-color 200ms, color 200ms;
+}
+.delete-button-circle:hover {
+  background: #2c3340;
+  color: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .delete-button-circle { transition: none; }
+}

@@ -152,16 +152,9 @@
 .inspiration-file-card:hover,
 .inspiration-file-card:focus-within { border-color: #353d4a; background: #191d24; outline: 0; }
 .inspiration-file-card.is-selected { border-color: #526b9d; background: #20283a; }
-.inspiration-file-delete { position: absolute; z-index: 4; right: 7px; bottom: 7px; display: flex; min-height: 26px; align-items: center; justify-content: flex-end; }
-.inspiration-file-delete button { display: inline-flex; width: 26px; min-width: 26px; height: 26px; align-items: center; justify-content: center; border-radius: 5px; background: #242a34; color: #9ba5b4; padding: 0; font-size: 11px; }
-.inspiration-file-delete button:hover,
-.inspiration-file-delete button:focus-visible { background: #303743; color: #fff; outline: 1px solid #64748b; }
-.inspiration-file-delete button.is-confirm { background: #7d2d32; color: #fff; }
-.inspiration-file-delete-confirm { display: flex; align-items: center; gap: 4px; overflow: hidden; }
-.inspiration-file-delete-trash { position: relative; display: grid; place-items: center; transition: transform 120ms ease; }
-.inspiration-file-delete-trash::before { position: absolute; top: 2px; left: 2px; width: 10px; height: 1px; background: currentColor; content: ''; transform-origin: 2px center; transition: transform 120ms ease; }
-.inspiration-file-delete button:hover .inspiration-file-delete-trash::before { transform: translateY(-1px) rotate(-10deg); }
-.inspiration-file-delete button:active .inspiration-file-delete-trash { transform: translateY(1px) scale(.92); }
+.inspiration-file-delete { position: absolute; z-index: 4; right: 6px; bottom: 6px; display: flex; justify-content: flex-end; }
+/* 揉成纸团的那份副本:不在指针下也保持悬停时的底色,纸团才是实的 */
+.inspiration-file-card.is-tossed { border-color: #353d4a; background: #191d24; }
 .inspiration-folder-art { position: relative; display: block; width: 100%; aspect-ratio: 321 / 270; container-type: size; }
 .inspiration-folder-stage { position: absolute; top: 50%; left: 50%; display: block; width: 321px; height: 270px; perspective: 800px; transform: translate(-50%, -50%) scale(calc(100cqw / 321px)); transform-origin: center; }
 .inspiration-folder-back { position: absolute; inset: 0; border-radius: 25px; background: #000; box-shadow: inset 0 0 6px 2px rgb(255 255 255 / 37%); }
@@ -236,6 +229,14 @@
 .inspiration-library-editor-footer { display: flex; min-height: 48px; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid #292f39; padding: 0 14px; color: #7e8796; font-size: 10px; }
 .inspiration-library-mobile-add { display: none; }
 
+/* 回收站:桶口和盖子在纸团后面,桶身在前面 */
+.inspiration-trash-layer { position: fixed; z-index: 60; inset: 0; pointer-events: none; }
+.inspiration-trash { position: fixed; transform-origin: 50% 100%; }
+.inspiration-trash svg { display: block; overflow: visible; }
+.inspiration-trash.is-back { z-index: 1; }
+.inspiration-trash-layer .crumple-toss { z-index: 2; }
+.inspiration-trash.is-front { z-index: 3; }
+
 .inspiration-library-dialog-backdrop { position: fixed; z-index: 70; inset: 0; display: grid; place-items: center; background: rgb(5 7 10 / 68%); padding: 20px; }
 .inspiration-library-dialog { width: min(430px, 100%); border: 1px solid var(--glass-edge); border-radius: 11px; background: var(--glass-overlay-fill); box-shadow: var(--glass-highlight), var(--glass-overlay-shadow); backdrop-filter: var(--glass-blur); padding: 20px; }
 .inspiration-library-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -274,7 +275,5 @@
 @media (prefers-reduced-motion: reduce) {
   .inspiration-library-item { transition: none; }
   .inspiration-folder-paper,
-  .inspiration-folder-front,
-  .inspiration-file-delete-trash,
-  .inspiration-file-delete-trash::before { transition: none; }
+  .inspiration-folder-front { transition: none; }
 }

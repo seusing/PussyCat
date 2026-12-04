@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type ChangeEvent, type FormEvent, type KeyboardEvent, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { DndContext, DragOverlay, PointerSensor, pointerWithin, useDroppable, useSensor, useSensors, type Announcements, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core'
+import { useReducedMotion } from 'motion/react'
 import {
   ArrowLeft, BookOpen, Check, Download, Eye, FilePlus2, FileText, Folder, FolderOpen,
   FolderPlus, Newspaper, Pencil, RotateCw, Search, Trash2, TriangleAlert, Upload, X,
@@ -35,6 +36,7 @@ import {
 } from './inspirationLibrary'
 import './InspirationLibraryPanel.css'
 import { InspirationDragPreview, InspirationFileCard, InspirationFolderCard } from './InspirationLibraryCards'
+import { InspirationTrash, prepareThrow, type TrashThrow } from './InspirationTrash'
 import { MoveToFolderMenu } from './MoveToFolderMenu'
 import { buildInspirationBackup, mergeInspirationLibrary, parseInspirationBackup, readBackupFile } from './inspirationBackup'
 import { WechatMarkdownImage } from './WechatMarkdownImage'
@@ -110,6 +112,10 @@ export function InspirationLibraryPanel({ baseUrl, onOpenSources, searchRef }: {
   const importInputRef = useRef<HTMLInputElement>(null)
   const [dragEntry, setDragEntry] = useState<DragEntry | null>(null)
   const dragSensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
+  const reduceMotion = useReducedMotion()
+  const listPaneRef = useRef<HTMLElement>(null)
+  const [throws, setThrows] = useState<TrashThrow[]>([])
+  const throwSequenceRef = useRef(0)
 
   useEffect(() => () => articleControllerRef.current?.abort(), [])
 
@@ -378,11 +384,14 @@ export function InspirationLibraryPanel({ baseUrl, onOpenSources, searchRef }: {
     if (selectedItem) setPendingDelete({ kind: 'item', id: selectedItem.id, name: selectedItem.title || '未命名灵感' })
   }
 
-  const deleteItemNow = (itemId: string): boolean => {
+  // 卡片揉成纸团扔进回收站:先量好、复制好,保存后它就从网格里消失了
+  const deleteItemNow = (itemId: string, card: HTMLElement | null) => {
     const item = library.items.find((candidate) => candidate.id === itemId)
-    if (!item) return false
+    if (!item) return
+    const thrown = card?.isConnected && !reduceMotion ? prepareThrow(card) : null
     const next = { ...library, items: library.items.filter((candidate) => candidate.id !== itemId) }
-    return persist(next, { title: `已删除笔记“${item.title || '未命名灵感'}”` })
+    if (!persist(next, { title: `已删除笔记“${item.title || '未命名灵感'}”` }) || !thrown) return
+    setThrows((current) => [...current, { id: ++throwSequenceRef.current, ...thrown }])
   }
 
   const requestDeleteFolder = (folderId: string) => {
@@ -674,7 +683,7 @@ export function InspirationLibraryPanel({ baseUrl, onOpenSources, searchRef }: {
       ) : (
         <div className="inspiration-library-workspace">
           {!selectedItem ? (
-          <section className="inspiration-library-list-pane" aria-label="灵感列表">
+          <section ref={listPaneRef} className="inspiration-library-list-pane" aria-label="灵感列表">
             <div className="inspiration-library-pane-heading">
               <div className="inspiration-library-pane-heading-main">
                 <span className="inspiration-library-pane-count">{listCount} 项</span>
@@ -712,7 +721,7 @@ export function InspirationLibraryPanel({ baseUrl, onOpenSources, searchRef }: {
                     </div>
                   ))}
                   {visibleItems.map((item) => (
-                    <InspirationFileCard key={item.id} item={item} selected={item.id === selectedId} formattedDate={formatDate(item.updatedAt)} onOpen={() => setSelectedId(item.id)} onDelete={() => deleteItemNow(item.id)} />
+                    <InspirationFileCard key={item.id} item={item} selected={item.id === selectedId} formattedDate={formatDate(item.updatedAt)} onOpen={() => setSelectedId(item.id)} onDelete={(card) => deleteItemNow(item.id, card)} />
                   ))}
                 </>
               )}
@@ -769,6 +778,8 @@ export function InspirationLibraryPanel({ baseUrl, onOpenSources, searchRef }: {
         document.body,
       )}
       </DndContext>
+
+      <InspirationTrash throws={throws} anchor={listPaneRef} onCaught={(id) => setThrows((current) => current.filter((entry) => entry.id !== id))} />
 
       {hasContent && !selectedItem && <div className="inspiration-library-mobile-add"><button type="button" className="inspiration-library-primary-action" onClick={createNote}><FilePlus2 size={15} />新建笔记</button></div>}
 

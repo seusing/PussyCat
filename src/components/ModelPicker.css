@@ -1,0 +1,144 @@
+/*! 模型选择器,移植自 Rare UI(https://rareui.com),版权说明见 ModelPicker.tsx */
+
+.model-picker-trigger {
+  display: inline-flex;
+  height: 30px;
+  min-width: 0;
+  max-width: 220px;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  padding: 0 8px 0 10px;
+  color: var(--color-fg);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  /* 收起时药丸在折回快结束时淡回来,和面板的淡出交叉 */
+  transition: background-color 150ms ease, opacity 160ms ease 200ms;
+}
+.model-picker-trigger:hover { background: var(--color-hover); }
+.model-picker-trigger:focus-visible { outline: 2px solid color-mix(in srgb, var(--color-accent) 55%, transparent); outline-offset: 0; }
+/* 展开时药丸让给面板里压在它上面的那一行 */
+.model-picker-trigger[data-unfolded] { opacity: 0; transition: none; }
+
+.model-picker-icon {
+  display: grid;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  place-items: center;
+}
+.model-picker-icon > * { grid-area: 1 / 1; display: grid; place-items: center; }
+.model-picker-name {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  overflow: hidden;
+  white-space: pre;
+}
+.model-picker-chevron { display: grid; flex: none; place-items: center; }
+
+.model-picker-panel {
+  width: 288px;
+  max-width: calc(100vw - 16px);
+  overflow: hidden;
+  border-radius: 12px;
+  padding: 0;
+}
+.model-picker-panel[data-closing] { pointer-events: none; }
+.model-picker-content { display: flex; flex-direction: column; }
+
+.model-picker-search {
+  display: flex;
+  height: 40px;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid rgb(255 255 255 / 6%);
+  padding: 0 14px;
+  color: var(--color-placeholder);
+}
+.model-picker-search input {
+  height: 100%;
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  background: transparent;
+  color: var(--color-fg);
+  font-size: 13px;
+  outline: none;
+}
+.model-picker-search input::placeholder { color: var(--color-placeholder); }
+/* 全局 input:focus-visible 的描边在这里多余:光标就在搜索框里 */
+.model-picker-search input:focus-visible { outline: 0; }
+
+.model-picker-list {
+  position: relative;
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 6px;
+  outline: none;
+  scrollbar-width: none;
+}
+.model-picker-highlight {
+  position: absolute;
+  top: 0;
+  right: 6px;
+  left: 6px;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 8%);
+  opacity: 0;
+  pointer-events: none;
+}
+.model-picker-row {
+  position: relative;
+  display: flex;
+  height: 36px;
+  align-items: center;
+  gap: 8px;
+  border-radius: 10px;
+  padding: 0 10px;
+  color: color-mix(in srgb, var(--color-fg) 65%, transparent);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 150ms ease;
+}
+.model-picker-row[data-active] { color: var(--color-fg); }
+.model-picker-row-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-picker-tag {
+  flex: none;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-accent) 18%, transparent);
+  padding: 1px 7px;
+  color: color-mix(in srgb, var(--color-accent) 75%, var(--color-fg));
+  font-size: 11px;
+}
+.model-picker-check { flex: none; opacity: .6; transition: opacity 150ms ease; }
+.model-picker-panel[data-closing] .model-picker-check { opacity: 0; }
+.model-picker-empty { padding: 24px 10px; color: var(--color-placeholder); font-size: 13px; text-align: center; }
+
+.model-picker-footer {
+  display: grid;
+  border-top: 1px solid rgb(255 255 255 / 6%);
+  padding: 10px 14px;
+  color: var(--color-fg-dim);
+  font-size: 12px;
+}
+.model-picker-footer > span {
+  grid-area: 1 / 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .model-picker-trigger,
+  .model-picker-row,
+  .model-picker-check { transition: none; }
+}

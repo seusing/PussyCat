@@ -42,6 +42,9 @@ type AgentState = {
   live: Live | null
   /** 本地服务地址;没接宿主时用 vkClient 的默认值 */
   baseUrl: string | undefined
+  /** 爪爪选的模型(通道 id),只管之后的提问;null 是跟着深度分析走 */
+  channelId: string | null
+  setChannel: (id: string | null) => void
   history: { phase: AgentHistoryPhase; error: string }
   ask: (text: string) => void
   stop: () => void
@@ -72,6 +75,24 @@ const PARSING_STEP = '正在解析小红书链接'
 const SAVE_DEBOUNCE_MS = 800
 const SAVE_MAX_WAIT_MS = 4000
 const SAVE_RETRY_MS = 10_000
+const CHANNEL_KEY = 'zhuazhua:agent-channel:v1'
+
+function loadChannel(): string | null {
+  try {
+    return localStorage.getItem(CHANNEL_KEY) || null
+  } catch {
+    return null
+  }
+}
+
+function saveChannel(id: string | null) {
+  try {
+    if (id) localStorage.setItem(CHANNEL_KEY, id)
+    else localStorage.removeItem(CHANNEL_KEY)
+  } catch {
+    // 存不住时只在这次打开里记得
+  }
+}
 
 const nonce = () => crypto.randomUUID()
 const isLive = (turn: AgentTurn) => turn.state === 'parsing' || turn.state === 'running'
@@ -114,7 +135,13 @@ export const useAgent = create<AgentState>((set, get) => ({
   activeId: null,
   live: null,
   baseUrl: undefined,
+  channelId: loadChannel(),
   history: { phase: 'memory', error: '' },
+
+  setChannel: (id) => {
+    saveChannel(id)
+    set({ channelId: id })
+  },
 
   ask: (text) => {
     const { live, activeId, conversations } = get()
@@ -372,13 +399,14 @@ async function startTurn(conversationId: string, turnId: string) {
     .slice(-HISTORY_TURNS)
     .map((item) => ({ question: item.question, answer: item.answer.slice(0, HISTORY_ANSWER_MAX) }))
   patchTurn(conversationId, turnId, () => ({ state: 'running', step: '' }))
-  const { baseUrl } = store()
+  const { baseUrl, channelId } = store()
   let remoteId: string
   try {
     remoteId = (await postVkAgentTurn({
       question: conversation.turns[index].question,
       ...(ready.length > 0 ? { job_ids: ready.map((item) => item.jobId) } : {}),
       ...(history.length > 0 ? { history } : {}),
+      ...(channelId ? { channel_id: channelId } : {}),
     }, baseUrl)).turn_id
   } catch (error) {
     if (current === epoch && isLiveTurn(turnId)) settle(conversationId, turnId, { state: 'error', error: vkErrorText(error, '爪爪没能开始回答') })
@@ -637,5 +665,5 @@ export function resetAgentForTests(): void {
   persistence = null
   unsubscribe?.()
   unsubscribe = null
-  useAgent.setState({ conversations: [], activeId: null, live: null, baseUrl: undefined, history: { phase: 'memory', error: '' } })
+  useAgent.setState({ conversations: [], activeId: null, live: null, baseUrl: undefined, channelId: null, history: { phase: 'memory', error: '' } })
 }

@@ -9,6 +9,13 @@ import { InspirationLibraryPanel } from './InspirationLibraryPanel'
 
 vi.mock('../../lib/saveTextFile', () => ({ saveTextFileAs: vi.fn() }))
 
+// 「减少动效」由 motion 读系统设置;测试里按用例切换
+const motionPreference = vi.hoisted(() => ({ reduced: false }))
+vi.mock('motion/react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('motion/react')>()),
+  useReducedMotion: () => motionPreference.reduced,
+}))
+
 beforeEach(() => {
   vi.restoreAllMocks()
   localStorage.clear()
@@ -315,9 +322,31 @@ describe('灵感库', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: '确认删除 卡片删除' }))
 
-    expect(loadInspirationLibrary().items.some((candidate) => candidate.id === item.id)).toBe(false)
+    // 对勾画完才删;删的同时卡片揉成纸团扔进回收站,回收站接住后淡出
+    await waitFor(() => expect(loadInspirationLibrary().items.some((candidate) => candidate.id === item.id)).toBe(false), { timeout: 2000 })
     expect(screen.queryByTestId(`inspiration-item-${item.id}`)).not.toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    const layer = screen.getByTestId('inspiration-trash-layer')
+    expect(layer.querySelector('.crumple-toss')).not.toBeNull()
+    expect(layer.querySelector('.inspiration-trash')).not.toBeNull()
+    await waitFor(() => expect(layer.querySelector('.crumple-toss, .inspiration-trash')).toBeNull(), { timeout: 4000 })
+  })
+
+  it('减少动效时确认后立刻删除,不揉纸团、不出现回收站', async () => {
+    motionPreference.reduced = true
+    try {
+      const item = addInspirationItem({ title: '安静删除', content: 'one', kind: 'note', format: 'md', folderId: null })!
+      render(<InspirationLibraryPanel onOpenSources={() => {}} />)
+
+      await userEvent.click(screen.getByRole('button', { name: '删除笔记 安静删除' }))
+      await userEvent.click(screen.getByRole('button', { name: '确认删除 安静删除' }))
+
+      expect(loadInspirationLibrary().items.some((candidate) => candidate.id === item.id)).toBe(false)
+      expect(screen.queryByTestId(`inspiration-item-${item.id}`)).not.toBeInTheDocument()
+      expect(screen.getByTestId('inspiration-trash-layer')).toBeEmptyDOMElement()
+    } finally {
+      motionPreference.reduced = false
+    }
   })
 
   it('编辑时面包屑以笔记为当前位置，并可保存后返回目录', async () => {

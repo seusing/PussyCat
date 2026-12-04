@@ -1,0 +1,52 @@
+/*! 勾选框,移植自 React Bits 的 Spring Check(https://reactbits.dev/micro/spring-check),版权说明见 SpringCheck.tsx */
+
+/* 原生 checkbox 只在视觉上隐藏:焦点、空格键和读屏都还靠它 */
+.spring-check-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  opacity: 0;
+}
+.spring-check-press {
+  display: grid;
+  flex: none;
+  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.spring-check[data-pressed] .spring-check-press { transform: scale(0.88); }
+.spring-check-box {
+  position: relative;
+  display: grid;
+  width: 16px;
+  height: 16px;
+  place-items: center;
+}
+.spring-check-ring,
+.spring-check-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: 5px;
+}
+.spring-check-ring { border: 1.5px solid color-mix(in srgb, var(--color-fg) 32%, transparent); }
+.spring-check-fill { background: var(--color-accent); }
+.spring-check-tick {
+  position: relative;
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: var(--color-on-accent);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 3;
+}
+.spring-check-input:focus-visible + .spring-check-press .spring-check-ring {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 55%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spring-check-press { transition: none; }
+  .spring-check[data-pressed] .spring-check-press { transform: none; }
+}

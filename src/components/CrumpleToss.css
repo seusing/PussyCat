@@ -1,0 +1,13 @@
+/*! 揉纸团,移植自 remocn 的 Crumple Toss(https://remocn.dev/docs/effects/crumple-toss),版权说明见 CrumpleToss.tsx */
+
+.crumple-toss {
+  position: fixed;
+  pointer-events: none;
+  transform-origin: center;
+}
+.crumple-toss-piece,
+.crumple-toss-copy,
+.crumple-toss-shade {
+  position: absolute;
+  inset: 0;
+}

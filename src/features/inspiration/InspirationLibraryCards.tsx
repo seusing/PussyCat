@@ -1,7 +1,8 @@
-import { useEffect, useId, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
-import { Check, FileText, Folder, Trash2, X } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { motion } from "motion/react";
+import { FileText, Folder } from "lucide-react";
 import { useDndContext, useDraggable, useDroppable } from "@dnd-kit/core";
+import { DeleteButton } from "../../components/DeleteButton";
 import { inspirationKindLabel, type InspirationFolder, type InspirationItem } from "./inspirationLibrary";
 
 const papers = [
@@ -128,22 +129,15 @@ export function InspirationFileCard({
   selected: boolean;
   formattedDate: string;
   onOpen: () => void;
-  onDelete: () => boolean;
+  /** 确认删除;card 是整张卡片,用来揉成纸团扔掉 */
+  onDelete: (card: HTMLElement | null) => void;
 }) {
   const filterId = `file-shadow-${useId().replace(/:/g, "")}`;
-  const [confirming, setConfirming] = useState(false);
-  const reduceMotion = useLiveReducedMotion();
-  const drag = useDraggable({ id: `item:${item.id}`, data: { kind: "item", id: item.id, label: item.title || "未命名灵感" } });
-  useEffect(() => {
-    if (!confirming) return;
-    const cancel = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setConfirming(false);
-    };
-    window.addEventListener("keydown", cancel);
-    return () => window.removeEventListener("keydown", cancel);
-  }, [confirming]);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const title = item.title || "未命名灵感";
+  const drag = useDraggable({ id: `item:${item.id}`, data: { kind: "item", id: item.id, label: title } });
   return (
-    <div className={`inspiration-file-card${selected ? " is-selected" : ""}${drag.isDragging ? " is-dragging" : ""}`}>
+    <div ref={cardRef} className={`inspiration-file-card${selected ? " is-selected" : ""}${drag.isDragging ? " is-dragging" : ""}`}>
       <button
         ref={drag.setNodeRef}
         {...drag.listeners}
@@ -156,37 +150,17 @@ export function InspirationFileCard({
           <FolderPaper filterId={filterId} />
         </span>
         <span className="inspiration-library-card-meta">
-          <strong>{item.title || "未命名灵感"}</strong>
+          <strong>{title}</strong>
           <small>{inspirationKindLabel(item.kind)} · {formattedDate}</small>
         </span>
       </button>
       <div className="inspiration-file-delete">
-        <AnimatePresence mode="wait" initial={false}>
-          {confirming ? (
-            <motion.div
-              key="confirm"
-              className="inspiration-file-delete-confirm"
-              initial={reduceMotion ? false : { opacity: 0.96, width: 26, x: 2 }}
-              animate={{ opacity: 1, width: 56, x: 0 }}
-              exit={reduceMotion ? undefined : { opacity: 0.96, width: 26, x: 2 }}
-              transition={{ duration: reduceMotion ? 0 : 0.12 }}
-            >
-              <button type="button" className="is-confirm" aria-label={`确认删除 ${item.title || "未命名灵感"}`} title="确认删除" onClick={() => { if (onDelete()) setConfirming(false); }}><Check size={13} aria-hidden="true" /></button>
-              <button type="button" aria-label="取消删除" title="取消" onClick={() => setConfirming(false)}><X size={13} aria-hidden="true" /></button>
-            </motion.div>
-          ) : (
-            <motion.button
-              key="delete"
-              type="button"
-              aria-label={`删除笔记 ${item.title || "未命名灵感"}`}
-              title="删除笔记"
-              onClick={() => setConfirming(true)}
-              initial={false}
-              exit={reduceMotion ? undefined : { opacity: 0.96 }}
-              transition={{ duration: reduceMotion ? 0 : 0.12 }}
-            ><span className="inspiration-file-delete-trash" aria-hidden="true"><Trash2 size={14} /></span></motion.button>
-          )}
-        </AnimatePresence>
+        <DeleteButton
+          label={`删除笔记 ${title}`}
+          title="删除笔记"
+          confirmLabel={`确认删除 ${title}`}
+          onConfirm={() => onDelete(cardRef.current)}
+        />
       </div>
     </div>
   );
