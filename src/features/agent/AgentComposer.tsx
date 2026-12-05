@@ -1,6 +1,7 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ArrowUp, Square } from 'lucide-react'
+import { AppMascot } from '../../components/mascot/AppMascot'
 import { AgentModelPicker } from './AgentModelPicker'
 
 type Flight = { id: number; text: string }
@@ -9,7 +10,8 @@ const SWAP = { duration: 0.16, ease: [0.23, 1, 0.32, 1] as [number, number, numb
 
 /**
  * 爪爪的输入框(外观参照 Rare UI 的 AI Prompt Box):大圆角,文字长到 192px 再滚动;
- * 左下是模型选择器,右下是圆形发送键,回答这段对话时换成带光圈的停止键。发送时文字从框里往上飘走。
+ * 左下是模型选择器,右下是会动的爪爪和圆形发送键,回答这段对话时发送键换成带光圈的停止键。
+ * 发送时文字从框里往上飘走。
  */
 export function AgentComposer({ busy, answering, onSend, onStop }: {
   /** 爪爪正在回答(这段或别的对话) */
@@ -77,6 +79,7 @@ export function AgentComposer({ busy, answering, onSend, onStop }: {
       </div>
       <div className="agent-composer-bar">
         <AgentModelPicker />
+        <AppMascot size={26} className="agent-composer-mascot" testId="agent-composer-mascot" />
         <AnimatePresence mode="popLayout" initial={false}>
           {answering
             ? (

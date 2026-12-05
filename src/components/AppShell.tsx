@@ -10,7 +10,6 @@ import {
   PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
-  PawPrint,
   SlidersHorizontal,
 } from 'lucide-react'
 import { AppMascot } from './mascot/AppMascot'
@@ -33,7 +32,8 @@ const MODULES = [
   { key: 'commands' as const, label: '灵感库', icon: Lightbulb },
   { key: 'login' as const, label: '登录信息', icon: KeyRound },
   { key: 'vk' as const, label: '视频解析', icon: Clapperboard },
-  { key: 'agent' as const, label: '爪爪', icon: PawPrint },
+  // 爪爪的图标是会动的爪爪(AppMascot)
+  { key: 'agent' as const, label: '爪爪', icon: null },
   { key: 'providers' as const, label: '模型配置', icon: SlidersHorizontal },
 ]
 
@@ -53,7 +53,7 @@ function ModuleNavigation() {
           onClick={() => setActiveModule(key)}
           title={label}
         >
-          <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
+          {Icon ? <Icon size={18} strokeWidth={1.8} aria-hidden="true" /> : <AppMascot size={18} testId={`module-icon-${key}`} />}
           <span className="sidebar-label">{label}</span>
         </button>
       ))}
@@ -313,7 +313,9 @@ export default function AppShell({
               </button>
             )}
             <div ref={titleRef} data-testid="app-header-title">
-              <strong>{activeLabel}</strong>
+              {activeModule === 'agent'
+                ? <><AppMascot size={22} testId="app-header-mascot" /><span className="sr-only">{activeLabel}</span></>
+                : <strong>{activeLabel}</strong>}
             </div>
           </div>
           <div ref={actionsRef} data-testid="app-header-actions" className="app-header-actions">

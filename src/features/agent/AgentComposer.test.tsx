@@ -17,6 +17,13 @@ it('Enter 发送并清空，Shift+Enter 换行，输入法组字时不发送', (
   expect(input()).toHaveValue('')
 })
 
+it('发送键左边是会动的爪爪', () => {
+  render(<AgentComposer busy={false} answering={false} onSend={() => {}} onStop={() => {}} />)
+  const mascot = screen.getByTestId('agent-composer-mascot')
+  expect(mascot).toHaveClass('zhua-mascot')
+  expect(mascot.compareDocumentPosition(screen.getByTestId('agent-chat-send')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
 it('发出去的字往上飘走，飘完就移除', async () => {
   render(<AgentComposer busy={false} answering={false} onSend={() => {}} onStop={() => {}} />)
   fireEvent.change(input(), { target: { value: '对比这几条' } })

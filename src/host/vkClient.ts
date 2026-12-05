@@ -597,6 +597,9 @@ export interface VkAgentTurnRequest {
   history?: { question: string; answer: string }[]
   /** 这一问只用这个通道;不给时走深度分析。引擎 1.21.0 起才认。 */
   channel_id?: string
+  /** 在 channel_id 那个通道上换用的模型和推理强度;不给时用通道自己配的。引擎 1.22.0 起才认。 */
+  model_id?: string
+  reasoning_effort?: string
 }
 
 export type VkAgentTurnStatus = 'running' | 'done' | 'failed' | 'cancelled'

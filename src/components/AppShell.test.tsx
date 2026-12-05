@@ -232,7 +232,17 @@ test('模块导航有「爪爪」,排在视频解析后面;没有「点点」', 
   const tabs = screen.getByTestId('module-tabs')
   expect(within(tabs).getAllByRole('button').map((button) => button.textContent)).toEqual(['灵感库', '登录信息', '视频解析', '爪爪', '模型配置'])
   expect(screen.getByTestId('module-tab-agent')).toHaveAttribute('title', '爪爪')
+  expect(within(screen.getByTestId('module-tab-agent')).getByTestId('module-icon-agent')).toHaveClass('zhua-mascot')
   expect(tabs).not.toHaveTextContent('点点')
+})
+
+test('爪爪页的顶栏标题是会动的爪爪,读屏仍读「爪爪」', () => {
+  useAppStore.setState({ activeModule: 'agent' })
+  renderShell()
+  const title = screen.getByTestId('app-header-title')
+  expect(within(title).getByTestId('app-header-mascot')).toHaveClass('zhua-mascot')
+  expect(title).toHaveTextContent('爪爪')
+  expect(title.querySelector('strong')).toBeNull()
 })
 
 test('header shows the active module title without the duplicated brand label', () => {

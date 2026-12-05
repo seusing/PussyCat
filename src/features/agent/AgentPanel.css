@@ -595,6 +595,8 @@
   justify-content: space-between;
   gap: 8px;
 }
+/* 爪爪和发送键靠右;模型选择器不出现时也一样 */
+.agent-composer-mascot { margin-left: auto; }
 .agent-composer-button {
   position: relative;
   display: grid;
@@ -602,7 +604,6 @@
   height: 36px;
   flex: none;
   place-items: center;
-  margin-left: auto;
   border: 0;
   border-radius: 50%;
   padding: 0;
@@ -624,18 +625,6 @@
   content: '';
   mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
   animation: agent-ring-spin 1.1s linear infinite;
-}
-.agent-model-mark {
-  display: grid;
-  width: 16px;
-  height: 16px;
-  place-items: center;
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--color-accent) 22%, var(--color-hover));
-  color: var(--color-fg);
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 1;
 }
 
 .agent-layout[data-narrow] .agent-chat { padding: 12px 14px 10px; }

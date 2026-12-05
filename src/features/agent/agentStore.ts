@@ -31,6 +31,9 @@ export type AgentMaterialInput = Omit<AgentMaterial, 'state' | 'error'>
 /** 对话记录的存取状态:没接宿主(演示模式、测试)时只在内存里。 */
 export type AgentHistoryPhase = 'memory' | 'loading' | 'ready' | 'error'
 
+/** 爪爪选的渠道、模型和推理强度;effort 为 null 时用渠道自己配的。 */
+export type AgentModelChoice = { channelId: string; modelId: string; effort: string | null }
+
 /** 正在等解析或在答的那一问;同一时间只有一问。remoteId 是引擎的 turn_id,发出去之前为 null。 */
 type Live = { conversationId: string; turnId: string; remoteId: string | null }
 
@@ -42,9 +45,11 @@ type AgentState = {
   live: Live | null
   /** 本地服务地址;没接宿主时用 vkClient 的默认值 */
   baseUrl: string | undefined
-  /** 爪爪选的模型(通道 id),只管之后的提问;null 是跟着深度分析走 */
-  channelId: string | null
-  setChannel: (id: string | null) => void
+  /** 爪爪选的渠道、模型和推理强度,只管之后的提问;null 是跟着深度分析走 */
+  modelChoice: AgentModelChoice | null
+  /** 在爪爪里选过的模型,最近的在前;模型菜单的第一层据此列出 */
+  recentModels: string[]
+  setModelChoice: (choice: AgentModelChoice | null, recentModels: string[]) => void
   history: { phase: AgentHistoryPhase; error: string }
   ask: (text: string) => void
   stop: () => void
@@ -75,24 +80,34 @@ const PARSING_STEP = '正在解析小红书链接'
 const SAVE_DEBOUNCE_MS = 800
 const SAVE_MAX_WAIT_MS = 4000
 const SAVE_RETRY_MS = 10_000
-const CHANNEL_KEY = 'zhuazhua:agent-channel:v1'
+const MODEL_KEY = 'zhuazhua:agent-model:v1'
 
-function loadChannel(): string | null {
+type StoredModel = { choice: AgentModelChoice | null; recent: string[] }
+
+function loadModel(): StoredModel {
   try {
-    return localStorage.getItem(CHANNEL_KEY) || null
+    const raw = JSON.parse(localStorage.getItem(MODEL_KEY) ?? 'null') as Partial<StoredModel> | null
+    const choice = raw?.choice
+    return {
+      choice: choice && typeof choice.channelId === 'string' && typeof choice.modelId === 'string'
+        ? { channelId: choice.channelId, modelId: choice.modelId, effort: typeof choice.effort === 'string' ? choice.effort : null }
+        : null,
+      recent: Array.isArray(raw?.recent) ? raw.recent.filter((id): id is string => typeof id === 'string') : [],
+    }
   } catch {
-    return null
+    return { choice: null, recent: [] }
   }
 }
 
-function saveChannel(id: string | null) {
+function saveModel(value: StoredModel) {
   try {
-    if (id) localStorage.setItem(CHANNEL_KEY, id)
-    else localStorage.removeItem(CHANNEL_KEY)
+    localStorage.setItem(MODEL_KEY, JSON.stringify(value))
   } catch {
     // 存不住时只在这次打开里记得
   }
 }
+
+const storedModel = loadModel()
 
 const nonce = () => crypto.randomUUID()
 const isLive = (turn: AgentTurn) => turn.state === 'parsing' || turn.state === 'running'
@@ -135,12 +150,13 @@ export const useAgent = create<AgentState>((set, get) => ({
   activeId: null,
   live: null,
   baseUrl: undefined,
-  channelId: loadChannel(),
+  modelChoice: storedModel.choice,
+  recentModels: storedModel.recent,
   history: { phase: 'memory', error: '' },
 
-  setChannel: (id) => {
-    saveChannel(id)
-    set({ channelId: id })
+  setModelChoice: (choice, recentModels) => {
+    saveModel({ choice, recent: recentModels })
+    set({ modelChoice: choice, recentModels })
   },
 
   ask: (text) => {
@@ -399,14 +415,18 @@ async function startTurn(conversationId: string, turnId: string) {
     .slice(-HISTORY_TURNS)
     .map((item) => ({ question: item.question, answer: item.answer.slice(0, HISTORY_ANSWER_MAX) }))
   patchTurn(conversationId, turnId, () => ({ state: 'running', step: '' }))
-  const { baseUrl, channelId } = store()
+  const { baseUrl, modelChoice } = store()
   let remoteId: string
   try {
     remoteId = (await postVkAgentTurn({
       question: conversation.turns[index].question,
       ...(ready.length > 0 ? { job_ids: ready.map((item) => item.jobId) } : {}),
       ...(history.length > 0 ? { history } : {}),
-      ...(channelId ? { channel_id: channelId } : {}),
+      ...(modelChoice ? {
+        channel_id: modelChoice.channelId,
+        model_id: modelChoice.modelId,
+        ...(modelChoice.effort ? { reasoning_effort: modelChoice.effort } : {}),
+      } : {}),
     }, baseUrl)).turn_id
   } catch (error) {
     if (current === epoch && isLiveTurn(turnId)) settle(conversationId, turnId, { state: 'error', error: vkErrorText(error, '爪爪没能开始回答') })
@@ -665,5 +685,5 @@ export function resetAgentForTests(): void {
   persistence = null
   unsubscribe?.()
   unsubscribe = null
-  useAgent.setState({ conversations: [], activeId: null, live: null, baseUrl: undefined, channelId: null, history: { phase: 'memory', error: '' } })
+  useAgent.setState({ conversations: [], activeId: null, live: null, baseUrl: undefined, modelChoice: null, recentModels: [], history: { phase: 'memory', error: '' } })
 }
