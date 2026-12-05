@@ -4,17 +4,15 @@ import { AnimatePresence, animate, motion, useReducedMotion, type AnimationPlayb
 import { Plus, Search, X } from 'lucide-react'
 import { menuStyle, positionBeside, positionOver, useGlassMenuSurface, usePortalMenu } from '../../components/GlassMenu'
 import { SpringCheck } from '../../components/SpringCheck'
-import { POWER3_IN_OUT, boxWithin, fold, insetAround, radiusOf, unfold } from '../../components/unfold'
+import { growFrom, shrinkInto } from '../../components/originAware'
 import { fetchVkAgentMaterials, type VkAgentMaterial, type VkAgentParser } from '../../host/vkClient'
+import { useAppStore } from '../../store/appStore'
 import { vkErrorText } from '../vk/vkErrors'
 import type { AgentMaterial } from './agentHistory'
 import { AGENT_ACTIONS, MAX_AGENT_MATERIALS, useActiveMaterials, useAgent } from './agentStore'
 
 const SEARCH_DEBOUNCE_MS = 250
 const PREVIEW_DELAY_MS = 250
-// 选择框从「添加素材」按钮里展开、收回按钮里
-const UNFOLD = { duration: 0.42, ease: POWER3_IN_OUT }
-const PICKER_RADIUS = 10
 
 function ParserMark({ parser }: { parser: VkAgentParser }) {
   return <span className="agent-parser" data-parser={parser}>{parser === 'dot' ? '点点' : '模型'}</span>
@@ -83,11 +81,20 @@ export function AgentMaterialPicker({ className, testId, replacedOnAdd = false }
 }) {
   const triggerRef = useRef<HTMLButtonElement>(null)
   const [phase, setPhase] = useState<PickerPhase>('closed')
+  const shown = useAppStore((state) => state.activeModule === 'agent')
+  const loadRecentMaterials = useAgent((state) => state.loadRecentMaterials)
   const close = useCallback((refocus: boolean) => {
     setPhase((current) => (current === 'open' ? 'closing' : current))
     if (refocus) triggerRef.current?.focus()
   }, [])
   const closed = useCallback(() => setPhase('closed'), [])
+  // 选择框打开前就把最近的结果取好(切到爪爪页、指针移到按钮上时),一出来就是最终大小
+  const warm = useCallback(() => {
+    loadRecentMaterials().catch(() => {})
+  }, [loadRecentMaterials])
+  useEffect(() => {
+    if (shown) warm()
+  }, [shown, warm])
   return (
     <>
       <button
@@ -98,6 +105,8 @@ export function AgentMaterialPicker({ className, testId, replacedOnAdd = false }
         data-unfolded={phase === 'open' || undefined}
         aria-haspopup="dialog"
         aria-expanded={phase === 'open'}
+        onPointerEnter={warm}
+        onFocus={warm}
         onClick={() => {
           if (phase === 'open') close(false)
           else if (phase === 'closed') setPhase('open')
@@ -190,7 +199,6 @@ function PickerPanel({ triggerRef, closing, replacedOnAdd, onClose, onClosed }: 
 }) {
   const reduceMotion = useReducedMotion()
   const panelRef = useRef<HTMLDivElement>(null)
-  const contentRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const motionRef = useRef<AnimationPlaybackControls[]>([])
   const [leaving, setLeaving] = useState(false)
@@ -198,9 +206,14 @@ function PickerPanel({ triggerRef, closing, replacedOnAdd, onClose, onClosed }: 
   const previewTimer = useRef<number | null>(null)
   const baseUrl = useAgent((state) => state.baseUrl)
   const addMaterials = useAgent((state) => state.addMaterials)
+  const loadRecentMaterials = useAgent((state) => state.loadRecentMaterials)
   const existing = useActiveMaterials()
   const [query, setQuery] = useState('')
-  const [listing, setListing] = useState<Listing | null>(null)
+  // 先摆上取好的最近结果,取到新的再换
+  const [listing, setListing] = useState<Listing | null>(() => {
+    const recent = useAgent.getState().recentMaterials
+    return recent ? { items: recent, error: '' } : null
+  })
   const [picked, setPicked] = useState<VkAgentMaterial[]>([])
   const [preview, setPreview] = useState<Preview | null>(null)
   const dismiss = useCallback(() => onClose(false), [onClose])
@@ -214,21 +227,16 @@ function PickerPanel({ triggerRef, closing, replacedOnAdd, onClose, onClosed }: 
   }
   useEffect(() => stopMotion, [])
 
-  // 放好位置就从按钮那一块开到整块,按钮同时让开,里面的内容稍后淡入
+  // 放好位置就连同内容一起从按钮里长出来,按钮同时淡出
   useLayoutEffect(() => {
     const panel = panelRef.current
     const trigger = triggerRef.current
     if (!placed || !panel) return
     inputRef.current?.focus({ preventScroll: true })
-    if (reduceMotion || !trigger) return
-    const from = insetAround(boxWithin(panel, trigger), panel.offsetWidth, panel.offsetHeight, radiusOf(trigger))
-    motionRef.current = [
-      unfold(panel, from, PICKER_RADIUS, UNFOLD),
-      ...(contentRef.current ? [animate(contentRef.current, { opacity: [0, 1] }, { duration: 0.2, delay: 0.14 })] : []),
-    ]
+    if (!reduceMotion && trigger) motionRef.current = growFrom(panel, trigger)
   }, [placed, reduceMotion, triggerRef])
 
-  // 收起:内容先淡出,玻璃面折回按钮那一块,最后淡掉;按钮已经不在了就就地淡出
+  // 收起:缩回按钮里;按钮已经不在了就就地淡出
   useLayoutEffect(() => {
     const panel = panelRef.current
     if (!closing) return
@@ -238,13 +246,7 @@ function PickerPanel({ triggerRef, closing, replacedOnAdd, onClose, onClosed }: 
       onClosed()
       return
     }
-    const controls = trigger?.isConnected
-      ? [
-        fold(panel, insetAround(boxWithin(panel, trigger), panel.offsetWidth, panel.offsetHeight, radiusOf(trigger)), PICKER_RADIUS, UNFOLD),
-        animate(panel, { opacity: 0 }, { duration: 0.16, delay: 0.26 }),
-      ]
-      : [animate(panel, { opacity: 0 }, { duration: 0.15 })]
-    if (contentRef.current) controls.push(animate(contentRef.current, { opacity: 0 }, { duration: 0.15 }))
+    const controls = trigger?.isConnected ? shrinkInto(panel, trigger) : [animate(panel, { opacity: 0 }, { duration: 0.15 })]
     motionRef.current = controls
     void Promise.all(controls.map((control) => control.finished)).then(() => {
       if (motionRef.current === controls) onClosed()
@@ -256,7 +258,7 @@ function PickerPanel({ triggerRef, closing, replacedOnAdd, onClose, onClosed }: 
   useEffect(() => {
     let cancelled = false
     const timer = setTimeout(() => {
-      fetchVkAgentMaterials(needle, baseUrl).then(
+      (needle ? fetchVkAgentMaterials(needle, baseUrl) : loadRecentMaterials()).then(
         (items) => { if (!cancelled) setListing({ items, error: '' }) },
         (error) => { if (!cancelled) setListing({ items: [], error: vkErrorText(error, '解析结果列表获取失败') }) },
       )
@@ -265,7 +267,7 @@ function PickerPanel({ triggerRef, closing, replacedOnAdd, onClose, onClosed }: 
       cancelled = true
       clearTimeout(timer)
     }
-  }, [needle, baseUrl])
+  }, [needle, baseUrl, loadRecentMaterials])
 
   const clearPreviewTimer = useCallback(() => {
     if (previewTimer.current !== null) {
@@ -344,7 +346,7 @@ function PickerPanel({ triggerRef, closing, replacedOnAdd, onClose, onClosed }: 
       ref={panelRef}
       role="dialog"
       aria-label="添加素材"
-      className="glass-menu-surface glass-unfold agent-picker"
+      className="glass-menu-surface glass-origin agent-picker"
       data-testid="agent-picker"
       data-closing={closing || leaving || undefined}
       style={menuStyle(position)}
@@ -355,7 +357,7 @@ function PickerPanel({ triggerRef, closing, replacedOnAdd, onClose, onClosed }: 
         onClose(true)
       }}
     >
-      <div ref={contentRef} className="glass-menu-content agent-picker-content">
+      <div className="glass-menu-content agent-picker-content">
         <label className="agent-picker-search">
           <Search size={14} aria-hidden="true" />
           <input

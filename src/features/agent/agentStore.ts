@@ -1,8 +1,8 @@
 import { create } from 'zustand'
 import { HostRequestError } from '../../host/errors'
 import {
-  XHS_DOT_PROFILE, fetchVkAgentTurn, fetchVkJob, postVkAgentTurn, postVkAgentTurnCancel, postVkJob,
-  type VkAgentTurn,
+  XHS_DOT_PROFILE, fetchVkAgentMaterials, fetchVkAgentTurn, fetchVkJob, postVkAgentTurn, postVkAgentTurnCancel, postVkJob,
+  type VkAgentMaterial, type VkAgentTurn,
 } from '../../host/vkClient'
 import { useAppStore } from '../../store/appStore'
 import { isXiaohongshuSource } from '../vk/VideoSourceCoverFlow'
@@ -50,6 +50,10 @@ type AgentState = {
   /** 在爪爪里选过的模型,最近的在前;模型菜单的第一层据此列出 */
   recentModels: string[]
   setModelChoice: (choice: AgentModelChoice | null, recentModels: string[]) => void
+  /** 最近完成的解析结果(「添加素材」不带关键词时列的);取到过就留着,再打开选择框时先摆上 */
+  recentMaterials: VkAgentMaterial[] | null
+  /** 重取最近完成的解析结果;正在取时返回同一个请求 */
+  loadRecentMaterials: () => Promise<VkAgentMaterial[]>
   history: { phase: AgentHistoryPhase; error: string }
   ask: (text: string) => void
   stop: () => void
@@ -109,6 +113,8 @@ function saveModel(value: StoredModel) {
 
 const storedModel = loadModel()
 
+let recentMaterialsRequest: Promise<VkAgentMaterial[]> | null = null
+
 const nonce = () => crypto.randomUUID()
 const isLive = (turn: AgentTurn) => turn.state === 'parsing' || turn.state === 'running'
 const hasParsing = (conversation: AgentConversation) => conversation.materials.some((item) => item.state === 'parsing')
@@ -152,11 +158,27 @@ export const useAgent = create<AgentState>((set, get) => ({
   baseUrl: undefined,
   modelChoice: storedModel.choice,
   recentModels: storedModel.recent,
+  recentMaterials: null,
   history: { phase: 'memory', error: '' },
 
   setModelChoice: (choice, recentModels) => {
     saveModel({ choice, recent: recentModels })
     set({ modelChoice: choice, recentModels })
+  },
+
+  loadRecentMaterials: () => {
+    if (!recentMaterialsRequest) {
+      const request: Promise<VkAgentMaterial[]> = fetchVkAgentMaterials('', get().baseUrl)
+        .then((items) => {
+          if (recentMaterialsRequest === request) set({ recentMaterials: items })
+          return items
+        })
+        .finally(() => {
+          if (recentMaterialsRequest === request) recentMaterialsRequest = null
+        })
+      recentMaterialsRequest = request
+    }
+    return recentMaterialsRequest
   },
 
   ask: (text) => {
@@ -685,5 +707,9 @@ export function resetAgentForTests(): void {
   persistence = null
   unsubscribe?.()
   unsubscribe = null
-  useAgent.setState({ conversations: [], activeId: null, live: null, baseUrl: undefined, modelChoice: null, recentModels: [], history: { phase: 'memory', error: '' } })
+  recentMaterialsRequest = null
+  useAgent.setState({
+    conversations: [], activeId: null, live: null, baseUrl: undefined, modelChoice: null, recentModels: [], recentMaterials: null,
+    history: { phase: 'memory', error: '' },
+  })
 }

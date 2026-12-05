@@ -4,8 +4,8 @@
  * MIT + Commons Clause License Condition v1.0 + Attribution(见 README 的「致谢」)
  *
  * 菜单的结构照 Claude Code 的模型切换:上面是模型,当前的打勾,其余标 2、3、4……,按数字键直接选;
- * 下面几行各自往旁边展开一个子菜单。面板从药丸里展开、收回药丸:同一块玻璃面只动 clip-path,
- * 不改尺寸(Hyalite 按尺寸生成位移图)。
+ * 下面几行各自往旁边展开一个子菜单。面板从药丸里长出来、收起时缩回药丸,子菜单从自己那一行长出来
+ * (vocabulary 的 Origin-aware animation,见 originAware.ts)。
  */
 import {
   Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState,
@@ -13,12 +13,12 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  AnimatePresence, animate, motion, useReducedMotion,
+  AnimatePresence, motion, useMotionValue, useReducedMotion,
   type AnimationPlaybackControls, type Transition,
 } from 'motion/react'
 import { Check, ChevronRight, ChevronsUpDown, Search, TriangleAlert } from 'lucide-react'
 import { useGlassMenuSurface } from './GlassMenu'
-import { fold, insetAround, unfold } from './unfold'
+import { growFrom, shrinkInto } from './originAware'
 import './ModelPicker.css'
 
 export type MenuOption = {
@@ -51,7 +51,6 @@ export type Submenu = {
 type Phase = 'closed' | 'open' | 'closing'
 type Via = 'keyboard' | 'pointer'
 
-const PANEL_RADIUS = 12
 const EDGE = 8
 const GAP = 8
 const FLY_GAP = 4
@@ -62,22 +61,21 @@ const HOVER_MS = 120
 const MAX_DIGIT = 9
 const ROLL_STAGGER = 0.014
 
-const OPEN: Transition = { type: 'spring', duration: 0.42, bounce: 0.14 }
-const CLOSE: Transition = { type: 'spring', duration: 0.36, bounce: 0.06 }
 const ROLL: Transition = { type: 'spring', duration: 0.42, bounce: 0.1 }
 const FLY: Transition = { duration: 0.14, ease: [0.23, 1, 0.32, 1] }
+// 子菜单就在行旁边,从那一行长出来只要一点缩放
+const FLY_SCALE = 0.9
 const INSTANT: Transition = { duration: 0 }
 
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), Math.max(min, max))
 
-/** 面板在 box 时,药丸那一块(药丸在面板外时夹成面板边上的一条)。 */
-function pillWindow(pill: DOMRect, box: DOMRect) {
-  return insetAround(
-    { top: pill.top - box.top, left: pill.left - box.left, width: pill.width, height: pill.height },
-    box.width,
-    box.height,
-    pill.height / 2,
-  )
+/** el 的上边到 ancestor 上边的距离,按布局算,不受面板正在播的缩放影响。 */
+function offsetTopWithin(el: HTMLElement, ancestor: HTMLElement) {
+  let top = 0
+  for (let node: HTMLElement | null = el; node && node !== ancestor; node = node.offsetParent as HTMLElement | null) {
+    top += node.offsetTop
+  }
+  return top
 }
 
 function RollingText({ text, roll }: { text: string; roll: boolean }) {
@@ -235,16 +233,16 @@ export function ModelPicker({
     }, HOVER_MS)
   }
 
-  // 面板一出现就是最终大小:药丸那一块开到整块,收起时再收回去
+  // 面板从药丸里长出来,收起时缩回药丸
   useLayoutEffect(() => {
     const trigger = triggerRef.current
     const panel = panelRef.current
     if (phase === 'closed' || !trigger || !panel) return
-    const pill = trigger.getBoundingClientRect()
     runningRef.current.forEach((control) => control.stop())
     runningRef.current = []
 
     if (phase === 'open') {
+      const pill = trigger.getBoundingClientRect()
       const height = panel.offsetHeight
       // 输入框在页面底部:放得下就开在药丸上方,贴着药丸往上长;否则开在下方
       const above = pill.top - GAP - EDGE >= height || pill.top > window.innerHeight - pill.bottom
@@ -257,18 +255,11 @@ export function ModelPicker({
         panel.style.bottom = 'auto'
       }
       panel.focus({ preventScroll: true })
-      if (reduced) return
-      runningRef.current = [
-        unfold(panel, pillWindow(pill, panel.getBoundingClientRect()), PANEL_RADIUS, OPEN),
-        animate(panel, { opacity: [0, 1] }, { duration: 0.12 }),
-      ]
+      if (!reduced) runningRef.current = growFrom(panel, trigger)
       return
     }
 
-    const finish = [
-      fold(panel, pillWindow(pill, panel.getBoundingClientRect()), PANEL_RADIUS, CLOSE),
-      animate(panel, { opacity: 0 }, { duration: 0.14, delay: 0.16 }),
-    ]
+    const finish = shrinkInto(panel, trigger)
     runningRef.current = finish
     void Promise.all(finish.map((control) => control.finished)).then(() => {
       if (runningRef.current === finish) setPhase('closed')
@@ -366,7 +357,7 @@ export function ModelPicker({
           aria-label={label}
           tabIndex={-1}
           aria-activedescendant={active >= 0 && !inSub ? rowId(active) : undefined}
-          className="glass-menu-surface glass-unfold model-picker-panel"
+          className="glass-menu-surface glass-origin model-picker-panel"
           data-closing={phase === 'closing' || undefined}
           onKeyDown={onPanelKey}
         >
@@ -486,21 +477,27 @@ function Flyout({ owner, panelRef, sub, focused, reduced, onEnter, onPick, onBac
   }, [sub.options, query])
   const [active, setActive] = useState(() => Math.max(0, sub.options.findIndex((option) => option.id === sub.selected)))
   const current = filtered[active]
+  const originX = useMotionValue('0px')
+  const originY = useMotionValue('50%')
   useGlassMenuSurface(flyoutRef, true)
 
-  // 贴着面板右边、和自己那一行对齐;右边放不下就放左边
+  // 贴着面板右边、和自己那一行对齐,从那一行贴着面板的边上长出来;右边放不下就放左边。
+  // 面板可能还在长,位置都按布局算
   useLayoutEffect(() => {
     const panel = panelRef.current
     const flyout = flyoutRef.current
-    const row = panel?.querySelector(`[data-sub="${CSS.escape(sub.key)}"]`)
+    const row = panel?.querySelector<HTMLElement>(`[data-sub="${CSS.escape(sub.key)}"]`)
     if (!panel || !flyout || !row) return
-    const box = panel.getBoundingClientRect()
     const width = flyout.offsetWidth
-    const right = box.right + FLY_GAP
-    const x = right + width <= window.innerWidth - EDGE ? right : Math.max(EDGE, box.left - FLY_GAP - width)
-    flyout.style.left = `${x}px`
-    flyout.style.top = `${clamp(row.getBoundingClientRect().top - FLY_PAD, EDGE, window.innerHeight - EDGE - flyout.offsetHeight)}px`
-  }, [panelRef, sub.key, filtered.length])
+    const right = panel.offsetLeft + panel.offsetWidth + FLY_GAP
+    const onRight = right + width <= window.innerWidth - EDGE
+    const rowTop = panel.offsetTop + offsetTopWithin(row, panel)
+    const top = clamp(rowTop - FLY_PAD, EDGE, window.innerHeight - EDGE - flyout.offsetHeight)
+    flyout.style.left = `${onRight ? right : Math.max(EDGE, panel.offsetLeft - FLY_GAP - width)}px`
+    flyout.style.top = `${top}px`
+    originX.set(onRight ? '0px' : '100%')
+    originY.set(`${rowTop + row.offsetHeight / 2 - top}px`)
+  }, [panelRef, sub.key, filtered.length, originX, originY])
 
   useEffect(() => {
     if (focused) (sub.searchable ? inputRef.current : listRef.current)?.focus({ preventScroll: true })
@@ -544,9 +541,10 @@ function Flyout({ owner, panelRef, sub, focused, reduced, onEnter, onPick, onBac
       className="glass-menu-surface model-picker-flyout"
       data-owner={owner}
       data-searchable={sub.searchable || undefined}
-      initial={reduced ? false : { opacity: 0, x: -4 }}
-      animate={{ opacity: 1, x: 0 }}
-      exit={{ opacity: 0, transition: reduced ? INSTANT : { duration: 0.1 } }}
+      style={{ originX, originY }}
+      initial={reduced ? false : { opacity: 0, scale: FLY_SCALE }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: FLY_SCALE, transition: reduced ? INSTANT : { duration: 0.1 } }}
       transition={reduced ? INSTANT : FLY}
       onPointerEnter={onEnter}
       onKeyDown={onKeyDown}

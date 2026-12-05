@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { VkAgentMaterial } from '../../host/vkClient'
+import { useAppStore } from '../../store/appStore'
 import { rememberVkTaskNumbers, vkBatchNumberKey } from '../vk/taskUiState'
 import { AgentPanel } from './AgentPanel'
 import { resetAgentForTests, selectActiveConversation, useAgent } from './agentStore'
@@ -63,6 +64,32 @@ it('打开列出最近完成的;按关键词搜;多选后「添加」进对话',
   expect(screen.getAllByTestId('agent-material').map((tag) => tag.textContent)).toEqual([
     expect.stringContaining('黄金走势'), expect.stringContaining('面试技巧'),
   ])
+})
+
+it('切到爪爪页、指针移到按钮上时先取最近的结果,打开时直接摆上,不先出现「读取中」', async () => {
+  const fetchMock = stubMaterials()
+  const listed = () => fetchMock.mock.calls.filter(([url]) => String(url).startsWith(`${BASE}/vk/v1/agent/materials`)).length
+  useAppStore.setState({ activeModule: 'agent' })
+  try {
+    render(<AgentPanel />)
+    expect(listed()).toBe(1)
+    await waitFor(() => expect(useAgent.getState().recentMaterials).toHaveLength(2))
+
+    const trigger = screen.getByRole('button', { name: '添加素材' })
+    fireEvent.pointerEnter(trigger)
+    expect(listed()).toBe(2)
+    fireEvent.click(trigger)
+    const dialog = screen.getByRole('dialog', { name: '添加素材' })
+    expect(within(dialog).queryByText('读取中…')).not.toBeInTheDocument()
+    expect(within(dialog).getAllByRole('checkbox').map((box) => box.closest('label')?.textContent)).toEqual([
+      expect.stringContaining('黄金走势'), expect.stringContaining('面试技巧'),
+    ])
+    // 指针移上去时发的那个请求就是打开后要等的,不再另取
+    await act(async () => {})
+    expect(listed()).toBe(2)
+  } finally {
+    useAppStore.setState({ activeModule: 'commands' })
+  }
 })
 
 it('已在对话里的勾上且不能改;搜不到时说没有找到;Esc 关掉', async () => {

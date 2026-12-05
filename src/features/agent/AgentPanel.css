@@ -441,11 +441,11 @@
 }
 .agent-material-add:hover,
 .agent-material-add[aria-expanded='true'] { background: var(--color-hover); color: var(--color-fg); }
-/* 「添加素材」展开时让给从它里面长出来的选择框;收起时在折回快结束时淡回来 */
+/* 「添加素材」在选择框从它里面长出来时淡出;选择框缩回来时跟着淡回来 */
 .agent-chat-empty-add,
-.agent-material-add { transition: background-color 150ms ease, color 150ms ease, opacity 160ms ease 240ms; }
+.agent-material-add { transition: background-color 150ms ease, color 150ms ease, opacity 160ms ease; }
 .agent-chat-empty-add[data-unfolded],
-.agent-material-add[data-unfolded] { opacity: 0; transition: none; }
+.agent-material-add[data-unfolded] { opacity: 0; transition: opacity 90ms ease; }
 .agent-material-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .agent-material-actions button {
   border: 1px solid var(--color-line);

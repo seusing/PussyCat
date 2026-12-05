@@ -91,8 +91,8 @@
   font-size: 0.75rem;
 }
 
-/* 从触发元素里展开的浮层(unfold.ts)自己播进出场,不再叠一层 glass-menu-enter */
-.glass-menu-surface.glass-unfold { animation: none; }
+/* 从触发元素里长出来的浮层(originAware.ts)自己播进出场,不再叠一层 glass-menu-enter */
+.glass-menu-surface.glass-origin { animation: none; }
 
 @keyframes glass-menu-enter {
   from { opacity: 0; transform: translate3d(0, -4px, 0); }
