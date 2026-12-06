@@ -3,7 +3,7 @@
  * Copyright (c) 2026 David Haz
  * MIT + Commons Clause License Condition v1.0(见 README 的「致谢」)
  *
- * 一个 spring 同时带动方框从中心涨满(略微过冲)和画出对勾;鼠标点的才播,键盘切换直接到位。
+ * 一个 spring 同时带动方框从中心涨满(略微过冲)和画出对勾,对勾等方框涨过六成再画;鼠标点的才播,键盘切换直接到位。
  * 和原版不同:没有删除线,勾上后文字不变淡;整行是 label,里面留一个视觉上隐藏的原生 checkbox,
  * 角色、空格键和 aria 属性都由它提供;对勾的图形自己画。
  */
@@ -15,14 +15,17 @@ const VISUAL_DURATION = 0.2
 const BOUNCE = 0.2
 const SWELL = 0.35
 const TICK_PATH = 'M6 12.5l4 4L18 8'
+// 对勾是白色圆头描边,起笔连圆头离中心约 4px;方块涨过六成才盖得住,早画就是小方块外面露一个白点
+const TICK_FROM = 0.6
 
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value))
 const zetaOf = (bounce: number) => (bounce <= 0 ? 1 : -Math.log(bounce) / Math.sqrt(Math.PI ** 2 + Math.log(bounce) ** 2))
 
-const readings = (t: number) => ({
+/** spring 走到 t 时各部分的样子:方块缩放、整个框的鼓起、对勾描边的 dashoffset(1 是没画)。 */
+export const readings = (t: number) => ({
   fill: `scale(${Math.max(t, 0)})`,
   box: `scale(${1 + SWELL * Math.max(0, t - 1)})`,
-  tick: 1 - clamp01(t),
+  tick: 1 - clamp01((t - TICK_FROM) / (1 - TICK_FROM)),
 })
 
 export type SpringCheckProps = Omit<LabelHTMLAttributes<HTMLLabelElement>, 'onChange'> & {
