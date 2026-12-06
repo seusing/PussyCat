@@ -1,7 +1,5 @@
-import { forwardRef, useCallback, useContext, useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
+import { forwardRef, useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import { CheckCircle2, CircleAlert, Info, RotateCw, TriangleAlert, X } from 'lucide-react'
-import { useGlassMenuSurface } from './GlassMenu'
-import { NotificationLayerContext, NotificationStackCardContext } from './notificationContext'
 import './AppAlert.css'
 
 export type AppAlertTone = 'info' | 'success' | 'warning' | 'error' | 'rerun' | 'neutral'
@@ -72,18 +70,6 @@ export const AppAlert = forwardRef<HTMLDivElement, AppAlertProps>(function AppAl
     return () => window.clearTimeout(timer)
   }, [durationMs, expires])
 
-  // 在悬浮层里、而且不是被盖住的那几张:接上液态玻璃(和玻璃菜单同一套)。
-  const rootRef = useRef<HTMLDivElement | null>(null)
-  const setRootRef = useCallback((node: HTMLDivElement | null) => {
-    rootRef.current = node
-    if (typeof forwardedRef === 'function') forwardedRef(node)
-    else if (forwardedRef) forwardedRef.current = node
-  }, [forwardedRef])
-  const inLayer = useContext(NotificationLayerContext)
-  const stackCard = useContext(NotificationStackCardContext)
-  const glass = inLayer && !stackCard?.covered
-  useGlassMenuSurface(rootRef, glass)
-
   const Icon = toneIcons[tone]
   const rootRole = role ?? (tone === 'error' ? 'alert' : 'status')
   const controlledProgress = typeof progress === 'number'
@@ -96,10 +82,10 @@ export const AppAlert = forwardRef<HTMLDivElement, AppAlertProps>(function AppAl
 
   return (
     <div
-      ref={setRootRef}
+      ref={forwardedRef}
       data-testid={testId}
       data-tone={dataTone ?? tone}
-      className={cx('app-alert', glass && 'app-alert--glass', className)}
+      className={cx('app-alert', className)}
       role={rootRole}
       aria-live={ariaLive ?? (rootRole === 'alert' ? 'assertive' : 'polite')}
     >

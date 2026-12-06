@@ -152,7 +152,6 @@ describe('NotificationHistoryPopover', () => {
 
       expect(attach).not.toHaveBeenCalled()
       for (const item of items()) {
-        expect(item).not.toHaveClass('app-alert--glass')
         expect(item).not.toHaveAttribute('aria-live', 'polite')
         expect(item).toHaveAttribute('role', 'presentation')
       }

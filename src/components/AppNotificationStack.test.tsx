@@ -1,11 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { useContext } from 'react'
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AppAlert } from './AppAlert'
 import { AppNotificationStack } from './AppNotificationStack'
-import { NotificationStackCardContext } from './notificationContext'
 
 const alerts = (count: number) => Array.from({ length: count }, (_, index) => <AppAlert key={index} title={`通知 ${index}`} />)
 const cardOf = (title: string) => screen.getByText(title).closest<HTMLElement>('.app-notification-stack__card')!
@@ -240,20 +238,6 @@ describe('不做半透明、滤镜和裁剪', () => {
   test('切换按钮按下缩到 .93,选择器比全局的 button:active 更具体', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/components/AppNotificationStack.css'), 'utf8')
     expect(css).toMatch(/\.app-notification-stack__toggle:not\(:disabled\):active\s*\{\s*scale:\s*0\.93;/)
-  })
-})
-
-describe('向卡片提供堆叠上下文', () => {
-  const CoveredProbe = ({ id }: { id: string }) => <span data-testid={id}>{String(useContext(NotificationStackCardContext)?.covered)}</span>
-  const covered = () => ['probe-0', 'probe-1', 'probe-2'].map((id) => screen.getByTestId(id).textContent)
-
-  test('收起时只有第 1 张不是被盖住的,展开后都不是', async () => {
-    const user = userEvent.setup()
-    render(<AppNotificationStack>{[0, 1, 2].map((index) => <CoveredProbe key={index} id={`probe-${index}`} />)}</AppNotificationStack>)
-
-    expect(covered()).toEqual(['false', 'true', 'true'])
-    await user.click(screen.getByRole('button', { name: '全部 3 条' }))
-    expect(covered()).toEqual(['false', 'false', 'false'])
   })
 })
 

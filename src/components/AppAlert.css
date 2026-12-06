@@ -1,3 +1,5 @@
+/* 通知卡是普通毛玻璃,不接液态玻璃(Hyalite):倒计时条在卡里一直走,堆叠展开时弹簧回弹,
+   悬浮层里一张 549×72 的卡就让整页只剩 30~40 帧/秒,普通毛玻璃 120 帧/秒。 */
 .app-alert {
   --app-alert-tone: var(--color-accent);
   position: relative;
@@ -16,14 +18,6 @@
   padding: 1rem;
   backdrop-filter: var(--glass-blur);
   pointer-events: auto;
-}
-
-/* 在弹窗层里最前面的那张卡:backdrop-filter 换成 hyalite 的折射(不支持的环境回落到普通模糊),
-   边缘换成它的亮边。写法同 GlassMenu.css 的 .glass-menu-effect。 */
-.app-alert--glass {
-  -webkit-backdrop-filter: var(--hyalite, var(--glass-blur));
-  backdrop-filter: var(--hyalite, var(--glass-blur));
-  box-shadow: var(--hyalite-edge, var(--glass-highlight)), var(--glass-menu-shadow);
 }
 
 .app-alert[data-tone="success"] { --app-alert-tone: var(--color-success); }

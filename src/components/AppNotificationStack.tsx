@@ -1,7 +1,6 @@
 import { Children, isValidElement, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ChevronDown } from 'lucide-react'
-import { NotificationStackCardContext } from './notificationContext'
 import './AppNotificationStack.css'
 
 type Props = {
@@ -120,7 +119,7 @@ export function AppNotificationStack({ children, onOverflow, toggleLabel = defau
           transition={reducedMotion ? REDUCED_TRANSITION : { ...SPRING, delay: stagger }}
           {...coveredProps}
         >
-          <NotificationStackCardContext.Provider value={{ covered }}>{child}</NotificationStackCardContext.Provider>
+          {child}
         </motion.div>
       })}
     </div>

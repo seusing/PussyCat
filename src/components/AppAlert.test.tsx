@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { createRef, type ReactNode } from 'react'
+import { createRef } from 'react'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import '../vendor/hyalite/hyalite.js'
 import { AppAlert } from './AppAlert'
 import { AppNotificationPortal } from './AppNotificationPortal'
-import { NotificationLayerContext, NotificationStackCardContext } from './notificationContext'
+import { AppNotificationStack } from './AppNotificationStack'
 
 test('按 tone 输出 data 属性和默认图标', () => {
   render(<AppAlert tone="success" title="已保存" testId="alert" />)
@@ -99,78 +100,34 @@ describe('ref 转发', () => {
   })
 })
 
-describe('液态玻璃', () => {
-  const originalHyalite = { supported: window.Hyalite.supported, attach: window.Hyalite.attach, detach: window.Hyalite.detach }
-  beforeEach(() => {
+describe('材质', () => {
+  test('悬浮层里堆叠最前面的通知也不接液态玻璃', async () => {
+    const original = { supported: window.Hyalite.supported, attach: window.Hyalite.attach }
     window.Hyalite.supported = vi.fn(() => true)
     window.Hyalite.attach = vi.fn()
-    window.Hyalite.detach = vi.fn()
-  })
-  afterEach(() => Object.assign(window.Hyalite, originalHyalite))
+    try {
+      render(
+        <>
+          <div data-testid="app-notification-layer" />
+          <AppNotificationPortal>
+            <AppNotificationStack><AppAlert title="走门户" testId="alert" durationMs={3200} onExpire={() => {}} /></AppNotificationStack>
+          </AppNotificationPortal>
+        </>,
+      )
+      await waitFor(() => expect(screen.getByTestId('app-notification-layer')).toContainElement(screen.getByTestId('alert')))
 
-  const inLayer = (alert: ReactNode, covered?: boolean) => (
-    <NotificationLayerContext.Provider value>
-      {covered === undefined ? alert : <NotificationStackCardContext.Provider value={{ covered }}>{alert}</NotificationStackCardContext.Provider>}
-    </NotificationLayerContext.Provider>
-  )
-
-  test('不在弹窗层里:不接玻璃,也没有玻璃样式类', () => {
-    render(<AppAlert title="层外" testId="alert" />)
-    expect(window.Hyalite.attach).not.toHaveBeenCalled()
-    expect(screen.getByTestId('alert')).not.toHaveClass('app-alert--glass')
-  })
-
-  test('在弹窗层里:把根节点接到 hyalite,卸载时解除', () => {
-    const { unmount } = render(inLayer(<AppAlert title="层内" testId="alert" />))
-    const root = screen.getByTestId('alert')
-
-    expect(window.Hyalite.attach).toHaveBeenCalledTimes(1)
-    expect(vi.mocked(window.Hyalite.attach).mock.calls[0][0]).toBe(root)
-    expect(root).toHaveClass('app-alert--glass')
-    unmount()
-    expect(window.Hyalite.detach).toHaveBeenCalledWith(root)
+      expect(window.Hyalite.attach).not.toHaveBeenCalled()
+    } finally {
+      Object.assign(window.Hyalite, original)
+    }
   })
 
-  test('堆叠里最前面的卡接玻璃,被盖住的不接;盖住与否变化时跟着接上或解除', () => {
-    const { rerender } = render(inLayer(<AppAlert title="卡片" testId="alert" />, true))
-    expect(window.Hyalite.attach).not.toHaveBeenCalled()
-    expect(screen.getByTestId('alert')).not.toHaveClass('app-alert--glass')
-
-    rerender(inLayer(<AppAlert title="卡片" testId="alert" />, false))
-    expect(window.Hyalite.attach).toHaveBeenCalledTimes(1)
-    expect(screen.getByTestId('alert')).toHaveClass('app-alert--glass')
-
-    rerender(inLayer(<AppAlert title="卡片" testId="alert" />, true))
-    expect(window.Hyalite.detach).toHaveBeenCalledTimes(1)
-    expect(screen.getByTestId('alert')).not.toHaveClass('app-alert--glass')
-  })
-
-  test('环境不支持 hyalite 时什么都不接,样式类仍在(回落到普通模糊)', () => {
-    window.Hyalite.supported = vi.fn(() => false)
-    render(inLayer(<AppAlert title="层内" testId="alert" />))
-
-    expect(window.Hyalite.attach).not.toHaveBeenCalled()
-    expect(screen.getByTestId('alert')).toHaveClass('app-alert--glass')
-  })
-
-  test('经 AppNotificationPortal 渲染到弹窗层的通知接玻璃', async () => {
-    render(
-      <>
-        <div data-testid="app-notification-layer" />
-        <AppNotificationPortal><AppAlert title="走门户" testId="alert" /></AppNotificationPortal>
-      </>,
-    )
-    await waitFor(() => expect(screen.getByTestId('app-notification-layer')).toContainElement(screen.getByTestId('alert')))
-
-    expect(window.Hyalite.attach).toHaveBeenCalledTimes(1)
-    expect(screen.getByTestId('alert')).toHaveClass('app-alert--glass')
-  })
-
-  test('玻璃样式写在 AppAlert.css:折射模糊和亮边都回落到普通值', () => {
+  test('样式是普通毛玻璃:模糊和亮边都不依赖 --hyalite', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/components/AppAlert.css'), 'utf8')
-    const rule = css.match(/\.app-alert--glass\s*\{([^}]*)\}/s)![1]
+    const rule = css.match(/\.app-alert\s*\{([^}]*)\}/s)![1]
 
-    expect(rule).toMatch(/backdrop-filter:\s*var\(--hyalite,\s*var\(--glass-blur\)\)/)
-    expect(rule).toMatch(/box-shadow:\s*var\(--hyalite-edge,\s*var\(--glass-highlight\)\),\s*var\(--glass-menu-shadow\)/)
+    expect(rule).toMatch(/backdrop-filter:\s*var\(--glass-blur\)/)
+    expect(rule).toMatch(/box-shadow:\s*var\(--glass-highlight\),\s*var\(--glass-menu-shadow\)/)
+    expect(css.replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/hyalite/i)
   })
 })
