@@ -1,5 +1,9 @@
 /*! 勾选框,移植自 React Bits 的 Spring Check(https://reactbits.dev/micro/spring-check),版权说明见 SpringCheck.tsx */
 
+/* 整行是隐藏 checkbox 的定位基准,它才会跟着滚动列表裁剪和滚动;
+   否则它按外面 fixed 的浮层定位,停在原位撑大浮层的 scrollHeight,Tab 到它时滚的是整个浮层 */
+.spring-check { position: relative; }
+
 /* 原生 checkbox 只在视觉上隐藏:焦点、空格键和读屏都还靠它 */
 .spring-check-input {
   position: absolute;
