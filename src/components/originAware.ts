@@ -2,17 +2,23 @@ import { animate, type AnimationPlaybackControls, type Transition } from 'motion
 
 /**
  * Origin-aware animation(vocabulary.vikingz.me 的同名词条):浮层从打开它的按钮里长出来,收起时缩回去。
- * transform-origin 定在按钮中心,整块连同里面的内容一起放大、淡入,第一帧就有内容,不会先出现一块空玻璃。
- * 只动 transform 和 opacity:浮层的尺寸不变,Hyalite 不用重建位移图;两者都交给浏览器的合成线程播,
- * 刚打开时主线程忙着画玻璃面也不会卡在小的那一帧。
+ * 原版是 gsap.from(popover, { y: 90, scale: .35, autoAlpha: 0, duration: .62, ease: 'back.out(1.8)', transformOrigin: '50% 100%' }),
+ * 演示里按钮中心正好在浮层底边下方约 138px,原点在底边再从下方 90px 升上来,合起来就是绕按钮中心缩放。
+ * 这里直接把 transform-origin 定在按钮中心,缩放、透明度、曲线和时长照原版:起步就快,冲过头约 7% 再落回来。
+ * 只动 transform 和 opacity,两者都交给浏览器的合成线程播;浮层是普通毛玻璃(见 GlassMenu.css 的 .glass-origin)。
  */
 
-/** 刚长出来时的大小,和 vocabulary 的演示一样从 0.35 开始。 */
+/** 刚长出来时的大小,和原版一样从 0.35 开始。 */
 export const ORIGIN_SCALE = 0.35
 
-// 演示里是 back.out:起步就快,末尾轻轻回弹。时长压短,一点就有反应
-const GROW: Transition = { type: 'spring', visualDuration: 0.26, bounce: 0.22 }
-const FADE_IN: Transition = { duration: 0.1, ease: 'easeOut' }
+/** GSAP 的 back.out(overshoot):起步最快,冲过终点再回落。 */
+export const backOut = (overshoot: number) => (t: number) => {
+  const rest = 1 - t
+  return 1 - rest * rest * ((overshoot + 1) * rest - overshoot)
+}
+
+// 透明度和缩放走同一条曲线,和原版的 autoAlpha 一样;冲过 1 的那段浏览器按 1 画
+const GROW: Transition = { duration: 0.62, ease: backOut(1.8) }
 const SHRINK: Transition = { duration: 0.16, ease: [0.23, 1, 0.32, 1] }
 
 const fromEdge = (edge: '0px' | '100%', offset: number) => (edge === '0px'
@@ -43,7 +49,7 @@ export function growFrom(panel: HTMLElement, trigger: HTMLElement): AnimationPla
   // 写成 transform 而不是 scale:motion 只把整条 transform 交给 WAAPI,scale 要靠主线程逐帧算
   return [
     animate(panel, { transform: [`scale(${ORIGIN_SCALE})`, 'scale(1)'] }, GROW),
-    animate(panel, { opacity: [0, 1] }, FADE_IN),
+    animate(panel, { opacity: [0, 1] }, GROW),
   ]
 }
 

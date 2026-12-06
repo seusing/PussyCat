@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from 'vitest'
-import { ORIGIN_SCALE, aimAt, growFrom } from './originAware'
+import { ORIGIN_SCALE, aimAt, backOut, growFrom } from './originAware'
 
 /** 布局:浮层在 (left, top),大小 width × height;按钮在 rect。 */
 function layout(panelBox: { left: number; top: number; width: number; height: number }, rect: { left: number; top: number; width: number; height: number }) {
@@ -32,6 +32,17 @@ it('浮层右边放不下挪到按钮左边时,原点按右边记', () => {
   const { panel, trigger } = layout({ left: 100, top: 300, width: 300, height: 200 }, { left: 380, top: 320, width: 40, height: 20 })
   aimAt(panel, trigger)
   expect(panel.style.transformOrigin).toBe('calc(100% + 0px) 30px')
+})
+
+it('曲线和原版的 back.out(1.8) 逐点对得上:0.12s 已到 0.81 倍,0.354s 冲到 1.07 倍再落回', () => {
+  const ease = backOut(1.8)
+  // 原版演示 0.62s 的时间轴上读出来的缩放
+  const scaleAt = (seconds: number) => ORIGIN_SCALE + (1 - ORIGIN_SCALE) * ease(seconds / 0.62)
+  expect(scaleAt(0.06)).toBeCloseTo(0.6134, 3)
+  expect(scaleAt(0.12)).toBeCloseTo(0.8064, 3)
+  expect(scaleAt(0.354)).toBeCloseTo(1.0716, 3)
+  expect(ease(0)).toBeCloseTo(0, 9)
+  expect(ease(1)).toBe(1)
 })
 
 it('长出来之前就是缩小、透明的,第一帧不会闪出整块', () => {

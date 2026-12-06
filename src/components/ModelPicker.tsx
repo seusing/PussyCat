@@ -5,7 +5,7 @@
  *
  * 菜单的结构照 Claude Code 的模型切换:上面是模型,当前的打勾,其余标 2、3、4……,按数字键直接选;
  * 下面几行各自往旁边展开一个子菜单。面板从药丸里长出来、收起时缩回药丸,子菜单从自己那一行长出来
- * (vocabulary 的 Origin-aware animation,见 originAware.ts)。
+ * (vocabulary 的 Origin-aware animation,见 originAware.ts)。面板和子菜单是普通毛玻璃,见 GlassMenu.css 的 .glass-origin。
  */
 import {
   Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState,
@@ -17,7 +17,6 @@ import {
   type AnimationPlaybackControls, type Transition,
 } from 'motion/react'
 import { Check, ChevronRight, ChevronsUpDown, Search, TriangleAlert } from 'lucide-react'
-import { useGlassMenuSurface } from './GlassMenu'
 import { growFrom, shrinkInto } from './originAware'
 import './ModelPicker.css'
 
@@ -158,7 +157,6 @@ export function ModelPicker({
   const hoverTimer = useRef<number | undefined>(undefined)
   // 等着展开的子菜单;指针在同一行上移动时不重新计时
   const pendingRef = useRef<string | null | undefined>(undefined)
-  useGlassMenuSurface(panelRef, phase !== 'closed')
 
   const open = phase === 'open'
   const sub = submenus.find((item) => item.key === openSub) ?? null
@@ -479,7 +477,6 @@ function Flyout({ owner, panelRef, sub, focused, reduced, onEnter, onPick, onBac
   const current = filtered[active]
   const originX = useMotionValue('0px')
   const originY = useMotionValue('50%')
-  useGlassMenuSurface(flyoutRef, true)
 
   // 贴着面板右边、和自己那一行对齐,从那一行贴着面板的边上长出来;右边放不下就放左边。
   // 面板可能还在长,位置都按布局算

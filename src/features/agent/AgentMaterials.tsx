@@ -218,7 +218,6 @@ function PickerPanel({ triggerRef, closing, replacedOnAdd, onClose, onClosed }: 
   const [preview, setPreview] = useState<Preview | null>(null)
   const dismiss = useCallback(() => onClose(false), [onClose])
   const position = usePortalMenu(true, triggerRef, panelRef, dismiss, `${listing?.items.length ?? -1}:${listing?.error ?? ''}`, positionOver)
-  useGlassMenuSurface(panelRef, true)
 
   const placed = position !== null
   const stopMotion = () => {

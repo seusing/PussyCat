@@ -91,7 +91,10 @@
   font-size: 0.75rem;
 }
 
-/* 从触发元素里长出来的浮层(originAware.ts)自己播进出场,不再叠一层 glass-menu-enter */
+/* 从触发元素里长出来的浮层(originAware.ts)自己播进出场,不再叠一层 glass-menu-enter。
+   材质是普通毛玻璃(--glass-blur 加 --glass-highlight 亮边),不接液态玻璃(Hyalite),和通知历史面板一样:
+   浮层在缩放、滚动,里面的勾选框和高亮也在动,Hyalite 的 SVG 位移滤镜每帧整块重算,
+   380×430 的选择框开着时整页实测约 10~20 帧/秒(集显独显一样),普通毛玻璃约 120 帧/秒。模型菜单的子菜单同样不接。 */
 .glass-menu-surface.glass-origin { animation: none; }
 
 @keyframes glass-menu-enter {
