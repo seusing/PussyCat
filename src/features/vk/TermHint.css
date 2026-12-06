@@ -9,6 +9,7 @@
   outline-offset: 2px;
 }
 
+/* 术语卡是普通毛玻璃,不接液态玻璃(Hyalite):320×173 的卡开着时整页实测约 30 帧/秒,普通毛玻璃 120 帧/秒。 */
 .vk-term-card {
   width: max-content;
   min-width: 200px;

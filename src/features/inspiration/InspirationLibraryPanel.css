@@ -178,6 +178,8 @@
 .inspiration-drag-preview svg { flex: 0 0 auto; color: #9ba5b4; }
 .inspiration-drag-preview strong { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 
+/* 移动到文件夹的菜单是普通毛玻璃,不接液态玻璃(Hyalite):文件夹多了会滚动,新建文件夹时会变高,
+   9 个去处(220×363)开着时整页实测约 23 帧/秒,普通毛玻璃 120 帧/秒。 */
 .inspiration-move-menu { min-width: 220px; }
 .inspiration-move-menu .glass-menu-option span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .inspiration-move-menu .glass-menu-option:disabled { cursor: default; color: var(--color-fg-dim, #a8abb2); }

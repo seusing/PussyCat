@@ -1,4 +1,5 @@
-/* 就地确认气泡:材质来自 glass-menu-effect,这里只管定位、版式和按钮。 */
+/* 就地确认气泡:材质来自 glass-menu-effect,这里只管定位、版式和按钮。
+   材质是普通毛玻璃,不接液态玻璃(Hyalite):288×134 的气泡开着时整页实测约 40 帧/秒,普通毛玻璃 120 帧/秒。 */
 .confirm-popover {
   position: fixed;
   z-index: 70;

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { motion, useReducedMotion } from 'motion/react'
 import { restoreFocus } from './ConfirmPopover'
-import { glassPopMotion, positionMenu, useGlassMenuSurface } from './GlassMenu'
+import { glassPopMotion, positionMenu } from './GlassMenu'
 import './OpencliReleasePanel.css'
 
 type Placement = ReturnType<typeof positionMenu> & { above: boolean }
@@ -35,7 +35,6 @@ export function OpencliReleasePanel({ anchor, rollbackTo, checkText, commandCoun
   const checkRef = useRef<HTMLButtonElement | null>(null)
   const [placement, setPlacement] = useState<Placement | null>(null)
   const reduceMotion = useReducedMotion()
-  useGlassMenuSurface(surfaceRef, true)
 
   useLayoutEffect(() => {
     const update = () => {

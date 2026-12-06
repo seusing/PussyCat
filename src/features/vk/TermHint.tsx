@@ -15,7 +15,7 @@ import {
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import Markdown, { type Components, type ExtraProps } from 'react-markdown'
-import { positionMenu, useGlassMenuSurface } from '../../components/GlassMenu'
+import { positionMenu } from '../../components/GlassMenu'
 import { addKnownTerm, loadKnownTerms, normalizeTerm } from '../../data/knownTerms'
 import { NOTE_REMARK_PLUGINS, noteUrlTransform } from '../../lib/noteMarkdown'
 import { ScreenshotBlocksContext, ScreenshotCodeBlock } from './AnnotatedFigure'
@@ -51,7 +51,6 @@ export function TermHint({ hint, note, onKnown, children }: {
   const pinned = useRef(false)
   const [open, setOpen] = useState(false)
   const [position, setPosition] = useState<CardPosition | null>(null)
-  useGlassMenuSurface(cardRef, open)
 
   const clearCloseTimer = useCallback(() => {
     if (closeTimer.current !== null) {

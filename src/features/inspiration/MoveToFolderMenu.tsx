@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, FolderInput, FolderPlus } from 'lucide-react'
-import { menuStyle, useGlassMenuSurface, usePortalMenu } from '../../components/GlassMenu'
+import { menuStyle, usePortalMenu } from '../../components/GlassMenu'
 import type { InspirationFolder } from './inspirationLibrary'
 
 type Destination = { folderId: string | null; label: string; depth: number }
@@ -32,7 +32,6 @@ export function MoveToFolderMenu({
   const [nameDraft, setNameDraft] = useState('')
   const close = () => { setOpen(false); setCreating(false) }
   const position = usePortalMenu(open, triggerRef, menuRef, close, creating ? 'create' : 'list')
-  useGlassMenuSurface(menuRef, open)
 
   const destinations: Destination[] = [{ folderId: null, label: '灵感库（根目录）', depth: 0 }, ...flattenFolders(folders)]
   const newFolderIndex = destinations.length

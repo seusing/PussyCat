@@ -1,4 +1,5 @@
-/* 顶栏 OpenCLI 版本区点开的小面板:材质来自 glass-menu-effect,这里只管定位、版式和按钮。 */
+/* 顶栏 OpenCLI 版本区点开的小面板:材质来自 glass-menu-effect,这里只管定位、版式和按钮。
+   材质是普通毛玻璃,不接液态玻璃(Hyalite):300×141 的面板开着时整页实测约 35 帧/秒,普通毛玻璃 120 帧/秒。 */
 .opencli-panel {
   position: fixed;
   z-index: 70;

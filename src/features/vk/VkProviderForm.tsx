@@ -11,7 +11,6 @@ import { AppAlert } from '../../components/AppAlert'
 import { AppNotificationPortal } from '../../components/AppNotificationPortal'
 import { AppNotificationStack } from '../../components/AppNotificationStack'
 import { GlassCombobox, GlassMultiSelect, GlassSelect } from '../../components/GlassMenu'
-import { useGlassMenuSurface } from '../../components/GlassMenu'
 import { OverflowTooltip } from '../../components/OverflowTooltip'
 import { InfoTip } from '../../components/InfoTip'
 import { useAppStore } from '../../store/appStore'
@@ -622,7 +621,6 @@ export function VkProviderForm({ baseUrl, onSaved }: { baseUrl?: string; onSaved
   const [ccSwitchPickerPosition, setCcSwitchPickerPosition] = useState({ top: 0, left: 0, width: 224, maxHeight: 320 })
   const modalId = modalSession?.id ?? null
   useDismissOnOutside(ccSwitchPickerRef, ccSwitchPickerOpen, () => setCcSwitchPickerOpen(false), ccSwitchPickerMenuRef)
-  useGlassMenuSurface(ccSwitchPickerMenuRef, ccSwitchPickerOpen)
   useLayoutEffect(() => {
     if (!ccSwitchPickerOpen || !ccSwitchPickerRef.current || !ccSwitchPickerMenuRef.current) return
     const anchor = ccSwitchPickerRef.current.getBoundingClientRect()
@@ -1279,6 +1277,7 @@ export function VkProviderForm({ baseUrl, onSaved }: { baseUrl?: string; onSaved
               >
                 <img src="/cc-switch-icon.png" alt="" aria-hidden="true" className="h-4 w-4" />
               </ActionIconButton>
+              {/* 候选菜单是普通毛玻璃,不接液态玻璃(Hyalite):候选多了会滚动,4 个候选(224×194)开着时整页实测约 40 帧/秒,普通毛玻璃 120 帧/秒 */}
               {ccSwitchPickerOpen && createPortal(
                 <div ref={ccSwitchPickerMenuRef} data-testid="vk-ccswitch-picker" role="menu" className="glass-menu-effect fixed z-20 overflow-auto rounded-lg p-1" style={ccSwitchPickerPosition}>
                   {settings.cc_switch.candidates.map((candidate) => (

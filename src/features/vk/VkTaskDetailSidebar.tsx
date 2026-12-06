@@ -18,7 +18,7 @@ import { describeVkFailure } from './vkFailure'
 import { AppAlert } from '../../components/AppAlert'
 import { AppNotificationStack } from '../../components/AppNotificationStack'
 import { ConfirmPopover } from '../../components/ConfirmPopover'
-import { glassPopMotion, useGlassMenuSurface } from '../../components/GlassMenu'
+import { glassPopMotion } from '../../components/GlassMenu'
 import { copyText } from '../../lib/clipboard'
 import {
   isVkJobRerun, markVkJobAsRerun, vkDurationLabel, vkElapsedLabel, vkTaskNumberFor, vkTaskNumberForBatch,
@@ -775,11 +775,8 @@ export function VkTaskDetailSidebar({ jobId, baseUrl, onClose, onJobChange, onJo
   const [rerunMenuPinned, setRerunMenuPinned] = useState(false)
   const rerunMenuPinnedRef = useRef(false)
   const rerunMenuRef = useRef<HTMLDivElement | null>(null)
-  const rerunSurfaceRef = useRef<HTMLDivElement | null>(null)
   const rerunMenuCloseTimer = useRef<number | null>(null)
   const rerunMenuHoverTimer = useRef<number | null>(null)
-  // 菜单节点还在树上(含收起动画期间)就保持玻璃材质,否则收起一开始材质先退回普通模糊,看着一跳。
-  const [rerunMenuMounted, setRerunMenuMounted] = useState(false)
   const [rerunMenuPosition, setRerunMenuPosition] = useState<{ left: number; bottom: number; width: number } | null>(null)
   const [rerunPicked, setRerunPicked] = useState<Set<string> | null>(null)
   // 确认气泡里的内容是按点击当时的勾选算的,气泡打开期间菜单整个锁住:所有打开入口和勾选都看这一个状态。
@@ -788,7 +785,6 @@ export function VkTaskDetailSidebar({ jobId, baseUrl, onClose, onJobChange, onJo
   confirmOpenRef.current = confirmOpen
   const skipFocusOpenRef = useRef(false)
   const caretPressedInConfirmRef = useRef(false)
-  useGlassMenuSurface(rerunSurfaceRef, rerunMenuMounted)
   const batchStateSignature = useMemo(
     () => batchMembers.map((member) => `${member.job_id}:${member.state}`).join('|'),
     [batchMembers],
@@ -847,7 +843,6 @@ export function VkTaskDetailSidebar({ jobId, baseUrl, onClose, onJobChange, onJo
     clearRerunMenuClose()
     clearRerunMenuHover()
     updateRerunMenuPosition()
-    setRerunMenuMounted(true)
     setRerunMenuOpen(true)
   }, [clearRerunMenuClose, clearRerunMenuHover, updateRerunMenuPosition])
 
@@ -1393,9 +1388,8 @@ export function VkTaskDetailSidebar({ jobId, baseUrl, onClose, onJobChange, onJo
                 onMouseLeave={scheduleRerunMenuClose}
               >
                 {rerunMenuPosition && typeof document !== 'undefined' && createPortal(
-                  <AnimatePresence onExitComplete={() => setRerunMenuMounted(false)}>
+                  <AnimatePresence>
                   {rerunMenuOpen && <motion.div
-                    ref={rerunSurfaceRef}
                     key="rerun-menu"
                     className="vk-task-operation-menu vk-task-batch-rerun-menu glass-menu-effect"
                     role="menu"

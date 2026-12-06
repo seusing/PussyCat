@@ -41,6 +41,13 @@ function reducedMotion(): boolean {
   return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
 }
 
+/**
+ * 给浮层接液态玻璃(Hyalite)。只给小而不动的浮层用:几项的右键菜单、一两行的说明卡。
+ * 浮层开着时 Hyalite 的 SVG 滤镜让整页每帧重算它那一块,开销随面积涨,集显独显一样:
+ * 208×83 的菜单让整页从 120 降到约 60 帧/秒,360×432 的降到约 10 帧/秒。
+ * 会滚动、会长高、里面有动画或面积大的浮层不调用它,CSS 回落到普通毛玻璃(--glass-blur 加 --glass-highlight 亮边)。
+ * 本文件的三个下拉菜单就不接:列表会滚动、随输入过滤。
+ */
 export function useGlassMenuSurface(ref: RefObject<HTMLElement | null>, active: boolean): void {
   useLayoutEffect(() => {
     const element = ref.current
@@ -227,7 +234,6 @@ export function GlassMultiSelect({ value, onChange, options, disabled, className
   const selected = new Set(value)
   const close = () => { setOpen(false); setQuery('') }
   const position = usePortalMenu(open, fieldRef, menuRef, close, `${filtered.length}:${value.length}`)
-  useGlassMenuSurface(menuRef, open)
   useEffect(() => {
     if (open) optionRefs.current.get(activeIndex)?.scrollIntoView?.({ block: 'nearest' })
   }, [open, activeIndex])
@@ -338,7 +344,6 @@ export function GlassSelect({ value, onChange, options, disabled, className = ''
   const [activeIndex, setActiveIndex] = useState(selectedIndex)
   const close = () => setOpen(false)
   const position = usePortalMenu(open, triggerRef, menuRef, close)
-  useGlassMenuSurface(menuRef, open)
 
   useEffect(() => {
     if (!open) return
@@ -481,7 +486,6 @@ export function GlassCombobox({ value, onChange, options, disabled, className = 
   }, [options, value])
   const close = () => setOpen(false)
   const position = usePortalMenu(open, inputRef, menuRef, close)
-  useGlassMenuSurface(menuRef, open)
   useEffect(() => {
     if (open) setActiveIndex(nextEnabled(filtered, -1, 1))
   }, [open, filtered])
