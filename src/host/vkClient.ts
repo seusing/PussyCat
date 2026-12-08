@@ -579,6 +579,8 @@ export interface VkAgentMaterial {
   finished_at: string
   /** 笔记开头的纯文本(引擎 1.20.0 起才有)。 */
   excerpt?: string
+  /** 清理后笔记正文的字数;一问里素材太长时交给模型的会截短(引擎 1.23.0 起才有)。 */
+  chars?: number
 }
 
 /** 这一问实际用上的素材;回答里的 [n] 对应这里的 n。 */
@@ -627,6 +629,16 @@ export async function fetchVkAgentMaterials(
   const search = params.toString()
   const response = await fetch(`${baseUrl}/vk/v1/agent/materials${search ? `?${search}` : ''}`, { cache: 'no-store' })
   return parseVkResponse<VkAgentMaterial[]>(response, '解析结果列表获取失败')
+}
+
+/** 按任务 id 取这些解析结果(素材卡片用);没完成或没有笔记的不在其中。引擎 1.23.0 以前不认 job_ids,回的是最近完成的。 */
+export async function fetchVkAgentMaterialsByJob(
+  jobIds: string[],
+  baseUrl = DEFAULT_BASE_URL,
+): Promise<VkAgentMaterial[]> {
+  const params = new URLSearchParams({ job_ids: jobIds.join(',') })
+  const response = await fetch(`${baseUrl}/vk/v1/agent/materials?${params}`, { cache: 'no-store' })
+  return parseVkResponse<VkAgentMaterial[]>(response, '解析结果获取失败')
 }
 
 /** 提一问:引擎回 202 {turn_id},回答在后台生成,用 fetchVkAgentTurn 轮询。 */

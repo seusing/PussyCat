@@ -206,6 +206,7 @@ function PickerPanel({ triggerRef, closing, replacedOnAdd, onClose, onClosed }: 
   const previewTimer = useRef<number | null>(null)
   const baseUrl = useAgent((state) => state.baseUrl)
   const addMaterials = useAgent((state) => state.addMaterials)
+  const rememberMaterialDetails = useAgent((state) => state.rememberMaterialDetails)
   const loadRecentMaterials = useAgent((state) => state.loadRecentMaterials)
   const existing = useActiveMaterials()
   const [query, setQuery] = useState('')
@@ -318,13 +319,17 @@ function PickerPanel({ triggerRef, closing, replacedOnAdd, onClose, onClosed }: 
     : [...current, item]))
 
   const add = () => {
-    const commit = () => addMaterials(picked.map((item) => ({
-      jobId: item.job_id,
-      title: item.title || item.url,
-      url: item.url,
-      parser: item.parser,
-      ...(item.batch_id ? { batchId: item.batch_id } : {}),
-    })))
+    const commit = () => {
+      // 搜出来的那几条不在最近的列表里:摘要和字数先记下,素材卡片一出来就有
+      rememberMaterialDetails(picked)
+      addMaterials(picked.map((item) => ({
+        jobId: item.job_id,
+        title: item.title || item.url,
+        url: item.url,
+        parser: item.parser,
+        ...(item.batch_id ? { batchId: item.batch_id } : {}),
+      })))
+    }
     const panel = panelRef.current
     // 按钮会跟着空状态一起换掉:选择框先就地淡出,再把素材加进去
     if (replacedOnAdd && !reduceMotion && panel) {

@@ -58,7 +58,8 @@ it('点「提炼」发预设问题并带上素材;在答时显示引擎报的步
   render(<AgentPanel />)
   fireEvent.click(screen.getByRole('button', { name: '提炼' }))
 
-  const [url, init] = vi.mocked(fetch).mock.calls[0]
+  // 另一个请求是素材卡片取摘要
+  const [url, init] = vi.mocked(fetch).mock.calls.find(([input]) => /\/vk\/v1\/agent\/turns$/.test(String(input))) ?? []
   expect(String(url)).toMatch(/\/vk\/v1\/agent\/turns$/)
   expect(JSON.parse(String(init?.body))).toEqual({ question: REFINE_QUESTION, job_ids: ['j1'] })
   expect(screen.getByTestId('agent-thinking')).toHaveTextContent('爪爪正在想')

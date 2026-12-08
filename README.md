@@ -10,6 +10,7 @@
 - [React Bits](https://reactbits.dev)：「添加素材」里的勾选框（Spring Check）。MIT + Commons Clause，© 2026 David Haz。
 - [remocn](https://remocn.dev)：灵感库删除笔记时卡片揉成纸团的效果（Crumple Toss）。MIT，© 2026 Remocn。
 - [vocabulary](https://vocabulary.vikingz.me)：「添加素材」弹层从按钮里展开的方式（Continuity transition），以及回收站的模糊淡出（Blur）。
+- [Beautiful UI](https://www.beautifului.dev)：爪爪对话里的素材卡片（Context Cards）。MIT，© 2026 Shane Levine。
 
 <details>
 <summary>Rare UI 许可全文</summary>
@@ -88,6 +89,35 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 MIT License
 
 Copyright (c) 2026 Remocn
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+</details>
+
+<details>
+<summary>Beautiful UI 许可全文</summary>
+
+```text
+MIT License
+
+Copyright (c) 2026 Shane Levine
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

@@ -1,7 +1,8 @@
 import { create } from 'zustand'
 import { HostRequestError } from '../../host/errors'
 import {
-  XHS_DOT_PROFILE, fetchVkAgentMaterials, fetchVkAgentTurn, fetchVkJob, postVkAgentTurn, postVkAgentTurnCancel, postVkJob,
+  XHS_DOT_PROFILE, fetchVkAgentMaterials, fetchVkAgentMaterialsByJob, fetchVkAgentTurn, fetchVkJob, postVkAgentTurn,
+  postVkAgentTurnCancel, postVkJob,
   type VkAgentMaterial, type VkAgentTurn,
 } from '../../host/vkClient'
 import { useAppStore } from '../../store/appStore'
@@ -34,6 +35,9 @@ export type AgentHistoryPhase = 'memory' | 'loading' | 'ready' | 'error'
 /** 爪爪选的渠道、模型和推理强度;effort 为 null 时用渠道自己配的。 */
 export type AgentModelChoice = { channelId: string; modelId: string; effort: string | null }
 
+/** 素材卡片上的笔记开头和正文字数;chars 为 null 是引擎没给(1.23.0 以前)。 */
+export type AgentMaterialDetail = { excerpt: string; chars: number | null }
+
 /** 正在等解析或在答的那一问;同一时间只有一问。remoteId 是引擎的 turn_id,发出去之前为 null。 */
 type Live = { conversationId: string; turnId: string; remoteId: string | null }
 
@@ -54,6 +58,12 @@ type AgentState = {
   recentMaterials: VkAgentMaterial[] | null
   /** 重取最近完成的解析结果;正在取时返回同一个请求 */
   loadRecentMaterials: () => Promise<VkAgentMaterial[]>
+  /** 素材卡片用的摘要和字数,按 jobId;取到过就留着 */
+  materialDetails: Record<string, AgentMaterialDetail>
+  /** 记下列表里带来的摘要和字数 */
+  rememberMaterialDetails: (items: VkAgentMaterial[]) => void
+  /** 取这些任务的摘要和字数;已有的、正在取的、取过但引擎没给的不再取 */
+  loadMaterialDetails: (jobIds: string[]) => void
   history: { phase: AgentHistoryPhase; error: string }
   ask: (text: string) => void
   stop: () => void
@@ -114,6 +124,8 @@ function saveModel(value: StoredModel) {
 const storedModel = loadModel()
 
 let recentMaterialsRequest: Promise<VkAgentMaterial[]> | null = null
+// 取过(或正在取)摘要的任务;没取到(请求失败)的拿掉,下次再取
+const detailsRequested = new Set<string>()
 
 const nonce = () => crypto.randomUUID()
 const isLive = (turn: AgentTurn) => turn.state === 'parsing' || turn.state === 'running'
@@ -159,6 +171,7 @@ export const useAgent = create<AgentState>((set, get) => ({
   modelChoice: storedModel.choice,
   recentModels: storedModel.recent,
   recentMaterials: null,
+  materialDetails: {},
   history: { phase: 'memory', error: '' },
 
   setModelChoice: (choice, recentModels) => {
@@ -171,6 +184,7 @@ export const useAgent = create<AgentState>((set, get) => ({
       const request: Promise<VkAgentMaterial[]> = fetchVkAgentMaterials('', get().baseUrl)
         .then((items) => {
           if (recentMaterialsRequest === request) set({ recentMaterials: items })
+          get().rememberMaterialDetails(items)
           return items
         })
         .finally(() => {
@@ -179,6 +193,31 @@ export const useAgent = create<AgentState>((set, get) => ({
       recentMaterialsRequest = request
     }
     return recentMaterialsRequest
+  },
+
+  rememberMaterialDetails: (items) => {
+    if (items.length === 0) return
+    set((state) => {
+      const materialDetails = { ...state.materialDetails }
+      for (const item of items) materialDetails[item.job_id] = { excerpt: item.excerpt ?? '', chars: item.chars ?? null }
+      return { materialDetails }
+    })
+  },
+
+  loadMaterialDetails: (jobIds) => {
+    const { materialDetails, baseUrl } = get()
+    const missing = [...new Set(jobIds)].filter((jobId) => !materialDetails[jobId] && !detailsRequested.has(jobId))
+    if (missing.length === 0) return
+    missing.forEach((jobId) => detailsRequested.add(jobId))
+    const run = epoch
+    fetchVkAgentMaterialsByJob(missing, baseUrl).then(
+      (items) => {
+        if (run === epoch) get().rememberMaterialDetails(items)
+      },
+      () => {
+        if (run === epoch) missing.forEach((jobId) => detailsRequested.delete(jobId))
+      },
+    )
   },
 
   ask: (text) => {
@@ -708,8 +747,10 @@ export function resetAgentForTests(): void {
   unsubscribe?.()
   unsubscribe = null
   recentMaterialsRequest = null
+  detailsRequested.clear()
   useAgent.setState({
     conversations: [], activeId: null, live: null, baseUrl: undefined, modelChoice: null, recentModels: [], recentMaterials: null,
+    materialDetails: {},
     history: { phase: 'memory', error: '' },
   })
 }

@@ -6,6 +6,7 @@ import { RotateCcw } from 'lucide'
 import { CopyButton } from '../../components/CopyButton'
 import { IconActionButton } from '../../components/IconActionButton'
 import { useAppStore } from '../../store/appStore'
+import { AgentContextCards } from './AgentContextCards'
 import type { AgentTurn, AgentTurnMaterial } from './agentHistory'
 import { balanceStreamingMarkdown, rehypeStreamingWords } from './streamingMarkdown'
 import { useTypewriter } from './useTypewriter'
@@ -88,8 +89,10 @@ function costLabel(costCny: number | null): string {
   return costCny < 0.01 ? '<¥0.01' : `¥${costCny.toFixed(2)}`
 }
 
-export function AgentAnswer({ turn, isLast, busy, onRegenerate }: {
+export function AgentAnswer({ turn, found = [], isLast, busy, onRegenerate }: {
   turn: AgentTurn
+  /** 这一问用到、但不在对话素材里的素材(没挑素材时引擎自己找的,或后来移除的) */
+  found?: AgentTurnMaterial[]
   isLast: boolean
   /** 爪爪正在回答(这一问或别的对话里的一问) */
   busy: boolean
@@ -110,6 +113,7 @@ export function AgentAnswer({ turn, isLast, busy, onRegenerate }: {
           <CopyButton label="复制问题" getText={() => turn.question} testid="agent-copy-question" />
         </div>
       </div>
+      {found.length > 0 && <AgentContextCards label="用到的素材" items={found} testId="agent-turn-context" />}
       <div className="agent-turn-answer">
         {live && !turn.answer && (
           <div className="agent-thinking" role="status" data-testid="agent-thinking">

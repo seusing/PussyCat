@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { AgentAnswer } from './AgentAnswer'
 import { AgentComposer } from './AgentComposer'
+import { AgentContextCards } from './AgentContextCards'
 import { AgentHistorySidebar } from './AgentHistorySidebar'
 import { AgentMaterialBar, AgentMaterialPicker } from './AgentMaterials'
 import { selectLiveConversationId, useActiveMaterials, useActiveTurns, useAgent } from './agentStore'
@@ -37,11 +38,21 @@ export function AgentPanel() {
   const ask = useAgent((state) => state.ask)
   const stop = useAgent((state) => state.stop)
   const regenerate = useAgent((state) => state.regenerate)
+  const loadMaterialDetails = useAgent((state) => state.loadMaterialDetails)
   const layoutRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const pinnedRef = useRef(true)
   const narrow = useNarrow(layoutRef)
   const empty = turns.length === 0 && materials.length === 0
+  const picked = useMemo(() => new Set(materials.map((item) => item.jobId)), [materials])
+
+  // 卡片上的摘要和字数:对话的素材解析好了就取,各问用到的素材也取
+  useEffect(() => {
+    loadMaterialDetails([
+      ...materials.filter((item) => item.state === 'ready').map((item) => item.jobId),
+      ...turns.flatMap((turn) => turn.materials.map((item) => item.jobId)),
+    ])
+  }, [materials, turns, loadMaterialDetails])
 
   // 换了对话就回到底部
   useEffect(() => {
@@ -78,15 +89,22 @@ export function AgentPanel() {
                 <AgentMaterialPicker className="agent-chat-empty-add" testId="agent-empty-add" replacedOnAdd />
               </div>
             )
-            : turns.map((turn, index) => (
-              <AgentAnswer
-                key={turn.id}
-                turn={turn}
-                isLast={index === turns.length - 1}
-                busy={busy}
-                onRegenerate={regenerate}
-              />
-            ))}
+            : (
+              <>
+                {materials.length > 0 && <AgentContextCards label="素材" items={materials} testId="agent-context" />}
+                {turns.map((turn, index) => (
+                  <AgentAnswer
+                    key={turn.id}
+                    turn={turn}
+                    // 对话的素材已经在最上面;这一问自己找到的(没挑素材时)、后来移除的,放在这一问里
+                    found={turn.materials.filter((item) => !picked.has(item.jobId))}
+                    isLast={index === turns.length - 1}
+                    busy={busy}
+                    onRegenerate={regenerate}
+                  />
+                ))}
+              </>
+            )}
         </div>
         {!empty && <AgentMaterialBar materials={materials} busy={busy} onAsk={askNow} />}
         <AgentComposer busy={busy} answering={answeringHere} onSend={askNow} onStop={stop} />
