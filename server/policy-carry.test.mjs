@@ -140,7 +140,7 @@ describe('审定基准', () => {
   })
 
   it('每条审定记录都能拿到沿用比对哈希(打包快照没有的命令取 policy-review-shapes.json 里那条)', () => {
-    expect(REVIEWED_RECORDS.size).toBe(105)
+    expect(REVIEWED_RECORDS.size).toBe(106)
     for (const [key, record] of REVIEWED_RECORDS) {
       const reviewed = find(key) ?? later.commands.find((c) => c.command === key)
       expect(record.reviewedCarry, key).toBe(reviewCarryHash(reviewed))

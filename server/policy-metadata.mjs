@@ -405,6 +405,10 @@ export const REVIEWED_RECORDS = new Map([
   browserRecord('bilibili/summary', { exposure: 'public' }),
   browserRecord('bilibili/user-videos', { exposure: 'public' }),
   browserRecord('bilibili/video', { exposure: 'public' }),
+  // 爪爪原生的 Google 趋势查询(opencli-overrides/google-trends/explore.js):在前台窗口打开 trends.google.com 的探索页,
+  // 请求连同 reCAPTCHA 令牌都由页面自己发出,命令只读抓到的 /_/TrendsUi/data/batchexecute 响应;查得太频繁时先打开一次
+  // Trends 首页再查。输出只有公开的搜索热度。命令内最多等 120s(MAX_TIMEOUT_SECONDS),Host 留 30s 收尾。
+  browserRecord('google-trends/explore', { exposure: 'public', commandTimeoutMs: 150_000 }),
 
   // ── browser-account-switch ─────────────────────────────────────────────────
   // 爪爪原生 switch-account(opencli-overrides/_shared/account-switch.js + 各站点 switch-account.js)。
@@ -632,7 +636,7 @@ for (const [key, record] of REVIEWED_RECORDS) {
  * 三处代价真实存在——tier 名字("pilot")与成员规模不符;`no-tier` 与 `metadata-missing` 两个
  * reasonCode 的语义被搅混;§4.1.2 L2「触碰即处置」的记账面凭空扩大 60 倍。
  * **显式集合是「试点」的诚实表达**:进 tier 的只有下面列名的命令(起初十五条,2026-12-02 加入
- * X / YouTube / B站的全部读取命令),其余命令继续 `unknown/no-tier`。
+ * X / YouTube / B站的全部读取命令,2026-12-09 加入 Google 趋势查询),其余命令继续 `unknown/no-tier`。
  */
 export const BROWSER_COOKIE_READ_PILOT = new Set([
   'xiaohongshu/whoami', 'xiaohongshu/feed', 'xiaohongshu/saved', 'xiaohongshu/collections', 'xiaohongshu/liked',
@@ -648,6 +652,7 @@ export const BROWSER_COOKIE_READ_PILOT = new Set([
   'bilibili/comments', 'bilibili/creator-stats', 'bilibili/dynamic', 'bilibili/favorite', 'bilibili/feed',
   'bilibili/feed-detail', 'bilibili/following', 'bilibili/history', 'bilibili/me', 'bilibili/ranking',
   'bilibili/search', 'bilibili/subtitle', 'bilibili/summary', 'bilibili/user-videos', 'bilibili/video',
+  'google-trends/explore',
 ])
 
 /**

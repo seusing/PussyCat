@@ -1,4 +1,5 @@
 import type { HostBridge, RunRequest, OutputEvent, DoneEvent, RunOutcome } from './types'
+import { demoTrendsRow } from './mockTrends'
 
 type ActiveRun = { seq: number; timers: ReturnType<typeof setTimeout>[]; done: boolean; cancelled: boolean }
 
@@ -6,6 +7,8 @@ type ActiveRun = { seq: number; timers: ReturnType<typeof setTimeout>[]; done: b
 const DOT_DEMO_STEPS = ['正在理解你的问题', '正在搜索相关笔记']
 const DOT_DEMO_ANSWER = '这是演示模式下的示例回答。连上爪爪的本地服务，并在 Chrome 里登录小红书后，这里会显示点点的真实回答。'
 const dotLine = (event: Record<string, unknown>) => `@@zz-dot ${JSON.stringify(event)}`
+// 演示的 Google 趋势查询等这么久再给结果,看得到查询中的样子
+const TRENDS_DEMO_DELAY_MS = 1200
 
 export function createMockHost(): HostBridge {
   const outputCbs = new Set<(e: OutputEvent) => void>()
@@ -56,6 +59,10 @@ export function createMockHost(): HostBridge {
           emit(req.runId, run, 'stderr', dotLine({ type: 'done', sourceTotal: 'ai为你回答', interrupted: false }))
           finish(req.runId, run, 'success', { exitCode: 0, result: [{ answer: DOT_DEMO_ANSWER }] })
         }, 80)
+        return { runId: req.runId }
+      }
+      if (req.commandKey === 'google-trends/explore') {
+        run.timers.push(setTimeout(() => finish(req.runId, run, 'success', { exitCode: 0, result: [demoTrendsRow(req.argv)] }), TRENDS_DEMO_DELAY_MS))
         return { runId: req.runId }
       }
       run.timers.push(setTimeout(() => emit(req.runId, run, 'stdout', `启动 ${req.commandKey}`), 10))

@@ -11,6 +11,7 @@ import {
   PanelRightClose,
   PanelRightOpen,
   SlidersHorizontal,
+  TrendingUp,
 } from 'lucide-react'
 import { AppMascot } from './mascot/AppMascot'
 import { SystemHealthPill } from './SystemHealthPill'
@@ -34,6 +35,7 @@ const MODULES = [
   { key: 'vk' as const, label: '视频解析', icon: Clapperboard },
   // 爪爪的图标是会动的爪爪(AppMascot)
   { key: 'agent' as const, label: '爪爪', icon: null },
+  { key: 'trends' as const, label: 'Google 趋势', icon: TrendingUp },
   { key: 'providers' as const, label: '模型配置', icon: SlidersHorizontal },
 ]
 

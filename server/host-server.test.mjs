@@ -746,14 +746,14 @@ describe('/start 状态码表逐格(HTTP 层)', () => {
 
   // 2026-10-29 起运行前不再确认:全部审定命令不带 acknowledgement 也受理。
   // 浏览器预检注入假实现,绝不碰本机真实的 daemon。
-  it('202:全部一百零三条审定命令不带 acknowledgement 也受理', async () => {
+  it('202:全部一百零四条审定命令不带 acknowledgement 也受理', async () => {
     const browserBridgeRepair = vi.fn(async () => ({ steps: [], alreadyOk: true }))
     const { baseUrl } = await setup({
       policy: realPolicy,
       browserBridgeRepair,
       runManagerOptions: { spawnImpl: () => new FakeChild(), commandTimeoutMs: 60_000, maxConcurrentRuns: 200 },
     })
-    expect(realPolicy.allowedCommands.size).toBe(103)
+    expect(realPolicy.allowedCommands.size).toBe(104)
     let index = 0
     for (const commandKey of realPolicy.allowedCommands) {
       index += 1

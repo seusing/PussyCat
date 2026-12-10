@@ -248,6 +248,8 @@ describe('decisionFingerprint', () => {
       ['bilibili/summary', 'ee7b44f741a6862dec9801f6303ee3c2f8c85a6faab331ae0ad8cd65119cac24'],
       ['bilibili/user-videos', 'cf3c95a3bf3afa39d60c4da05b2136872df718e6d6ca6f08b4e1180c90e80d47'],
       ['bilibili/video', '2b2e3d400ee72a9c56d161caece6d01ed2cd9a321cb21d012c15b6eb5aa76c58'],
+      // Google 趋势查询(并入 browser-cookie-read-pilot)
+      ['google-trends/explore', 'd2bc82b0201fcc1d911e9aca5778c189b21d3562227b4b307fe46af233935cbc'],
       // X / YouTube / B站的登录命令(并入 browser-account-switch)
       ['twitter/login', 'b34cdf10b29727de1885373f20db61c81f0afcfbcd1072a785bd9a91ed259bca'],
       ['youtube/login', '44ab195f060112b6cbbf7e0f2870e2bec28eb4aa1f4352373cbebd993c487332'],

@@ -127,8 +127,8 @@ describe('判决与允许集的单一事实源(Task 4 新增守卫)', () => {
     expect(policy.allowedCommands.size).toBe(runnable.size)
   })
 
-  it('执行面恰为三条 local-direct、小红书的读取与点点、X / YouTube / B站的全部命令,原三条件派生集全部不可执行', () => {
-    // 只断言总数挡不住「少一条、多进来别的一条」——必须钉住**成员本身**:一百零三条**逐条列名**,任何额外命令都会红。
+  it('执行面恰为三条 local-direct、小红书的读取与点点、X / YouTube / B站的全部命令和 Google 趋势查询,原三条件派生集全部不可执行', () => {
+    // 只断言总数挡不住「少一条、多进来别的一条」——必须钉住**成员本身**:一百零四条**逐条列名**,任何额外命令都会红。
     // 原三条件派生集(read+public+browser=false 减 deny)不再有基线承接,也没有人工审定,
     // opencli 1.8.8 升级时明确接受这部分执行面收缩(spec §4.1.2)。
     const threeConditionDerived = new Set(snapshot.commands
@@ -140,8 +140,8 @@ describe('判决与允许集的单一事实源(Task 4 新增守卫)', () => {
       'bilibili/download', 'bilibili/dynamic', 'bilibili/favorite', 'bilibili/feed', 'bilibili/feed-detail',
       'bilibili/follow', 'bilibili/following', 'bilibili/history', 'bilibili/hot', 'bilibili/login', 'bilibili/me',
       'bilibili/ranking', 'bilibili/search', 'bilibili/subtitle', 'bilibili/summary', 'bilibili/switch-account',
-      'bilibili/unfollow', 'bilibili/user-videos', 'bilibili/video', 'bilibili/whoami', 'mercury/reimbursement-plan',
-      'trae-cn/setup', 'twitter/accept', 'twitter/article', 'twitter/block', 'twitter/bookmark',
+      'bilibili/unfollow', 'bilibili/user-videos', 'bilibili/video', 'bilibili/whoami', 'google-trends/explore',
+      'mercury/reimbursement-plan', 'trae-cn/setup', 'twitter/accept', 'twitter/article', 'twitter/block', 'twitter/bookmark',
       'twitter/bookmark-folder', 'twitter/bookmark-folders', 'twitter/bookmarks', 'twitter/collection',
       'twitter/delete', 'twitter/device-follow', 'twitter/download', 'twitter/follow', 'twitter/follow-batch',
       'twitter/followers', 'twitter/following', 'twitter/hide-reply', 'twitter/like', 'twitter/likes',
@@ -282,8 +282,8 @@ describe('确认校验与状态码', () => {
     expect(validateStartRequest(req({ acknowledgement: { fingerprint: 'fp-1' } }), ackPolicy).commandKey).toBe('x/ack')
   })
 
-  it('现行策略下全部一百零三条审定命令不带 acknowledgement 也放行', () => {
-    expect(policy.allowedCommands.size).toBe(103)
+  it('现行策略下全部一百零四条审定命令不带 acknowledgement 也放行', () => {
+    expect(policy.allowedCommands.size).toBe(104)
     for (const key of policy.allowedCommands) {
       const request = { runId: 'r', commandKey: key, argv: [...key.split('/'), '-f', 'json'] }
       expect(validateStartRequest(request, policy).commandKey, key).toBe(key)
@@ -494,6 +494,8 @@ describe('试点 argv 白名单:只接受声明过的 flag 加 -f json', () => {
       ['youtube/unsubscribe', [[], 1]],
       ['youtube/video', [[], 1]],
       ['youtube/watch-later', [['--limit'], 0]],
+      // Google 趋势(2026-12-09)
+      ['google-trends/explore', [['--geo', '--property', '--time', '--timeout'], 1]],
     ])
     expect([...policy.argvConstraintByKey.keys()].sort()).toEqual([...expected.keys()].sort())
     for (const [key, [flags, positionals]] of expected) {

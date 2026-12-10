@@ -38,7 +38,7 @@ const SWITCHING_MESSAGE = '正在切换 OpenCLI，请稍候'
 // 这些命令是爪爪自己的原生命令(opencli-overrides),新包里必须在。
 const NATIVE_COMMANDS = ['collections', 'search', 'user-posts', 'note', 'comments', 'saved']
   .map((name) => `xiaohongshu/${name}`)
-  .concat(['xiaohongshu-dot/chat'])
+  .concat(['xiaohongshu-dot/chat', 'google-trends/explore'])
 const RETAINED_SITES = new Set(RETAINED_SITE_KEYS)
 // 扩展版本下限:OpenCLI 2.0.0 要 1.0.25,2.0.1 起要 1.0.26。
 const EXTENSION_MINIMUMS = [['2.0.1', '1.0.26'], ['2.0.0', '1.0.25']]

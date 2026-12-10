@@ -33,6 +33,9 @@ const FILES = [
   'xiaohongshu-dot/dot-tools.js',
   'xiaohongshu-dot/chat-helpers.js',
   'xiaohongshu-dot/chat.js',
+  // Google 趋势:在前台窗口里打开探索页,读页面自己取回的走势、地区和相关搜索
+  'google-trends/trends-helpers.js',
+  'google-trends/explore.js',
 ]
 
 const browserCommand = {
@@ -182,6 +185,32 @@ const NEW_ENTRIES = [
       sourceFile: 'xiaohongshu-dot/chat.js',
       navigateBefore: false,
       siteSession: 'persistent',
+    },
+  },
+  // Google 趋势(google-trends/explore.js):页面看不见时图表不请求数据,所以默认用前台窗口
+  {
+    after: null,
+    entry: {
+      site: 'google-trends',
+      name: 'explore',
+      description: 'Google Trends search interest over time, by region, and related searches',
+      access: 'read',
+      domain: 'trends.google.com',
+      strategy: 'cookie',
+      browser: true,
+      args: [
+        { name: 'keywords', type: 'str', required: true, positional: true, help: 'Up to 5 search terms, comma-separated' },
+        { name: 'geo', type: 'string', default: '', required: false, help: 'Country code such as US; empty means worldwide' },
+        { name: 'time', type: 'string', default: 'today 5-y', required: false, choices: ['today 1-m', 'today 3-m', 'today 12-m', 'today 5-y', 'all'], help: 'Time range' },
+        { name: 'property', type: 'string', default: 'web', required: false, choices: ['web', 'youtube', 'news', 'images', 'froogle'], help: 'Search type' },
+        { name: 'timeout', type: 'int', default: 90, required: false, help: 'Seconds to wait for the page (max 120)' },
+      ],
+      columns: ['keywords', 'geo', 'time', 'url'],
+      type: 'js',
+      modulePath: 'google-trends/explore.js',
+      sourceFile: 'google-trends/explore.js',
+      navigateBefore: false,
+      defaultWindowMode: 'foreground',
     },
   },
 ]

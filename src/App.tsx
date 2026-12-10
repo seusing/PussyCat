@@ -17,6 +17,9 @@ import { VkProviderForm } from './features/vk/VkProviderForm'
 import { VkTaskDetailSidebar } from './features/vk/VkTaskDetailSidebar'
 import { InspirationPanel } from './features/inspiration/InspirationPanel'
 import { AgentPanel } from './features/agent/AgentPanel'
+import { TrendsPanel } from './features/trends/TrendsPanel'
+import { useTrends } from './features/trends/trendsStore'
+import { isTrendsRunId } from './features/trends/trendsProtocol'
 import {
   isLoginCheckRunId, loginCheckFailure, loginCheckRunId, parseWhoamiResult, siteOfLoginCheckRunId,
 } from './data/loginStatus'
@@ -119,10 +122,19 @@ export default function App({
     // 本就按 currentRun.id !== e.runId 过滤(appStore.ts:151,154),摘掉这里也污染不了运行面板。
     // 写清楚以免后人以为这几行是防污染的唯一屏障。
     const offOut = host.onOutput((e) => {
+      if (isTrendsRunId(e.runId)) {
+        useTrends.getState().handleOutput(e)
+        return
+      }
       if (isLoginCheckRunId(e.runId)) return
       useAppStore.getState().appendOutput(e)
     })
     const offDone = host.onDone((e) => {
+      // 「Google 趋势」页的查询同样走独立通道,结果只交给它自己的 store
+      if (isTrendsRunId(e.runId)) {
+        useTrends.getState().handleDone(e)
+        return
+      }
       if (isLoginCheckRunId(e.runId)) {
         const site = siteOfLoginCheckRunId(e.runId) ?? e.runId
         const failure = e.outcome === 'success' ? undefined : loginCheckFailure(e.error)
@@ -145,6 +157,7 @@ export default function App({
   }, [host, catalogSource, mode, setCommands, setCatalogStatus, setMode])
 
   useEffect(() => { useAppStore.getState().hydratePreferences() }, [])
+  useEffect(() => { useTrends.getState().bindHost(host) }, [host])
 
   useEffect(() => {
     setVisitedModules((current) => current.has(activeModule)
@@ -399,6 +412,9 @@ export default function App({
       </div>
       <div className="app-page-stack-panel" hidden={activeModule !== 'agent'}>
         {(visitedModules.has('agent') || activeModule === 'agent') && <ModuleErrorBoundary><AgentPanel /></ModuleErrorBoundary>}
+      </div>
+      <div className="app-page-stack-panel" hidden={activeModule !== 'trends'}>
+        {(visitedModules.has('trends') || activeModule === 'trends') && <ModuleErrorBoundary><TrendsPanel /></ModuleErrorBoundary>}
       </div>
       <div className="app-page-stack-panel" hidden={activeModule !== 'providers'}>
         {(visitedModules.has('providers') || activeModule === 'providers') && (

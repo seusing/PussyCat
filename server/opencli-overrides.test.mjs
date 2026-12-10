@@ -61,19 +61,29 @@ describe('applyOpencliOverrides', () => {
       .toBe(readFileSync(join(sourceDir, '_shared', 'account-switch.js'), 'utf8'))
   })
 
-  it('上游没有的站点 xiaohongshu-dot:chat、stop 追加到末尾,套第二次原位替换不重复', () => {
+  it('上游没有的站点 xiaohongshu-dot(chat、stop)和 google-trends(explore)追加到末尾,套第二次原位替换不重复', () => {
     const packageRoot = packageWith(upstream())
     applyOpencliOverrides({ packageRoot, sourceDir })
     applyOpencliOverrides({ packageRoot, sourceDir })
     const manifest = JSON.parse(readFileSync(join(packageRoot, 'cli-manifest.json'), 'utf8'))
     const dot = manifest.filter((entry) => entry.site === 'xiaohongshu-dot')
+    const trends = manifest.filter((entry) => entry.site === 'google-trends')
     expect(dot.map((entry) => entry.name)).toEqual(['chat', 'stop'])
-    expect(manifest.slice(-2)).toEqual(dot)
+    expect(trends.map((entry) => entry.name)).toEqual(['explore'])
+    expect(manifest.slice(-3)).toEqual([...dot, ...trends])
     expect(dot[0]).toMatchObject({ access: 'write', siteSession: 'persistent', modulePath: 'xiaohongshu-dot/chat.js' })
     // stop 记成 read,才不会被正在运行的 chat 的写租约挡住
     expect(dot[1]).toMatchObject({ access: 'read', siteSession: 'persistent', modulePath: 'xiaohongshu-dot/chat.js' })
     expect(readFileSync(join(packageRoot, 'clis', 'xiaohongshu-dot', 'chat.js'), 'utf8'))
       .toBe(readFileSync(join(sourceDir, 'xiaohongshu-dot', 'chat.js'), 'utf8'))
+    // 页面看不见时 Trends 的图表不请求数据,所以在前台窗口跑;命令自己打开探索页
+    expect(trends[0]).toMatchObject({
+      access: 'read', browser: true, strategy: 'cookie', domain: 'trends.google.com',
+      navigateBefore: false, defaultWindowMode: 'foreground', modulePath: 'google-trends/explore.js',
+    })
+    expect(trends[0].siteSession).toBeUndefined()
+    expect(readFileSync(join(packageRoot, 'clis', 'google-trends', 'trends-helpers.js'), 'utf8'))
+      .toBe(readFileSync(join(sourceDir, 'google-trends', 'trends-helpers.js'), 'utf8'))
   })
 
   it('幂等:套两次结果一样', () => {
@@ -107,7 +117,7 @@ describe('applyOpencliOverrides', () => {
 
     expect(() => applyOpencliOverrides({ packageRoot, sourceDir })).not.toThrow()
 
-    expect(files).toHaveLength(25)
+    expect(files).toHaveLength(27)
     for (const name of files) {
       expect(readFileSync(join(packageRoot, 'clis', name), 'utf8'), name).toBe(readFileSync(join(sourceDir, name), 'utf8'))
     }

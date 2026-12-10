@@ -65,7 +65,7 @@ describe('准入算法', () => {
   // 所以浏览器读取是 15 + 39、站点写操作是 32。
   it('可执行面 = 三条 local-direct + 浏览器读取 + 登录与切换账号 + 点点 + 站点写操作 + 存到本机,且全部是 ready', () => {
     const runnable = [...decisions.values()].filter((d) => d.state === 'ready' || d.state === 'acknowledgement-required')
-    expect(runnable.length).toBe(3 + (15 + 39) + (4 + 3) + 3 + 32 + 4)
+    expect(runnable.length).toBe(3 + (15 + 39 + 1) + (4 + 3) + 3 + 32 + 4)
     expect(runnable.every((d) => d.state === 'ready')).toBe(true)
   })
 
@@ -119,7 +119,7 @@ describe('准入算法 —— 真实数据到不了的出口(注入夹具)', () 
 
 // ——— browser-cookie-read-pilot ————————————————————————————————————————————
 // 起初十五条的审定见 docs/specs/2026-07-30-browser-cookie-read-pilot-review.md;2026-12-02 并入 X / YouTube / B站的
-// 其余读取命令(审定写在 policy-metadata.mjs 的记录旁)。
+// 其余读取命令,2026-12-09 并入 Google 趋势查询(审定写在 policy-metadata.mjs 的记录旁)。
 // 这一组守的是三件事:成员真的进了 tier 且只能落 ready;**没进 tier 的同 cohort 命令
 // 一条都没被带出来**;其余站点的 write/ui/intercept/download/login 继续被拒。
 describe('browser-cookie-read-pilot', () => {
@@ -138,6 +138,8 @@ describe('browser-cookie-read-pilot', () => {
     'bilibili/comments', 'bilibili/creator-stats', 'bilibili/dynamic', 'bilibili/favorite', 'bilibili/feed',
     'bilibili/feed-detail', 'bilibili/following', 'bilibili/history', 'bilibili/me', 'bilibili/ranking',
     'bilibili/search', 'bilibili/subtitle', 'bilibili/summary', 'bilibili/user-videos', 'bilibili/video',
+    // 2026-12-09 并入
+    'google-trends/explore',
   ]
 
   // 逐条一个用例(不塞进单个 for 循环):循环里第一条 expect 失败即抛,后面的命令根本不会被执行,

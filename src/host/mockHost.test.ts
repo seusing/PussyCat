@@ -1,3 +1,4 @@
+import { parseTrendsResult } from '../features/trends/trendsProtocol'
 import { createMockHost } from './mockHost'
 import type { HostBridge, OutputEvent, DoneEvent } from './types'
 
@@ -100,4 +101,21 @@ test('onOutput/onDone 退订函数生效（退订后零增长）', async () => {
   await vi.runAllTimersAsync()
   expect(outs).toHaveLength(0)
   expect(dns).toHaveLength(0)
+})
+
+test('演示的 Google 趋势查询:按参数给一份「Google 趋势」页认得的结果,标着演示数据', async () => {
+  const host = createMockHost()
+  const { outputs, dones } = collect(host)
+  await host.startCommand({
+    runId: 'trends:1', commandKey: 'google-trends/explore',
+    argv: ['google-trends', 'explore', '露营,徒步', '--geo', 'JP', '--time', 'today 12-m', '-f', 'json'],
+  })
+  await vi.runAllTimersAsync()
+  expect(outputs).toHaveLength(0)
+  expect(dones[0].outcome).toBe('success')
+  const result = parseTrendsResult(dones[0].result)
+  expect(result).toMatchObject({ keywords: ['露营', '徒步'], geo: 'JP', time: 'today 12-m', property: 'web', demo: true })
+  expect(result?.timeline).toHaveLength(53)
+  expect(result?.timeline.at(-1)?.partial).toBe(true)
+  expect(result?.regions.every((region) => region.values.reduce((sum, share) => sum + share, 0) === 100)).toBe(true)
 })
