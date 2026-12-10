@@ -9,6 +9,8 @@ import { createHostInspirationPersistence } from './features/inspiration/inspira
 import { installExternalLinkHandler, isDesktopShell } from './lib/externalLinks'
 import { connectAgentHistory } from './features/agent/agentStore'
 import { createHostAgentHistoryPersistence } from './features/agent/agentHistory'
+import { useTrends } from './features/trends/trendsStore'
+import { raiseTrendsWindow, returnFromTrendsWindow } from './lib/desktopShell'
 import './index.css'
 
 const hostSelection = createHostSelection({
@@ -26,6 +28,9 @@ if (hostSelection.mode === 'connected') {
 
 // 外站链接一律交给系统浏览器(桌面壳里 target="_blank" 点了没反应)
 installExternalLinkHandler()
+
+// 「Google 趋势」:查询窗口被挡住时由桌面壳把它切到前面,查完切回爪爪
+if (isDesktopShell()) useTrends.getState().bindQueryWindow({ raise: raiseTrendsWindow, restore: returnFromTrendsWindow })
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

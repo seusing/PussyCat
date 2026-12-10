@@ -33,3 +33,17 @@ export const closeMain = (action: CloseChoice, remember: boolean) => invoke<void
 export const showMain = () => invoke<void>('show_main')
 /** 在桌面爪爪上弹出右键菜单。 */
 export const openPetMenu = () => invoke<void>('pet_menu')
+
+/**
+ * 把 Chrome 里「Google 趋势」的查询窗口切到最前面。命令刚报告被挡住时,窗口标题可能还没换成查询页,
+ * 隔半秒再找,最多找 4 次。
+ */
+export async function raiseTrendsWindow(): Promise<boolean> {
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 500))
+    if (await invoke<boolean>('raise_trends_window')) return true
+  }
+  return false
+}
+/** 查完了:切过去的查询窗口还在前台,就把爪爪切回来。 */
+export const returnFromTrendsWindow = () => invoke<void>('return_from_trends_window')

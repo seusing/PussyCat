@@ -1,5 +1,6 @@
 mod background;
 mod host_supervisor;
+mod trends_window;
 
 use std::sync::Mutex;
 
@@ -342,6 +343,7 @@ pub fn run() {
         })
         .manage(HostState::default())
         .manage(background::BackgroundState::default())
+        .manage(trends_window::TrendsWindowState::default())
         // 主窗的关闭按钮不直接关:按记住的去向最小化到托盘、退出,或先问页面。
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
@@ -355,7 +357,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             background::close_main,
             background::show_main,
-            background::pet_menu
+            background::pet_menu,
+            trends_window::raise_trends_window,
+            trends_window::return_from_trends_window
         ])
         .setup(|app| {
             // 只负责点火。判定、建窗全在后台线程里,主线程立刻回去泵事件循环

@@ -92,6 +92,9 @@ describe('解析抓到的响应', () => {
         expect(camping.rising).toHaveLength(25);
         expect(joinQueryWords('小 红 书')).toBe('小红书');
         expect(joinQueryWords('sam cushing')).toBe('sam cushing');
+        // 日文汉字和假名之间也切开了;和拉丁字母之间的空格照留
+        expect(joinQueryWords('踊る 大 捜査 線 映画')).toBe('踊る大捜査線映画');
+        expect(joinQueryWords('google 搜索技巧')).toBe('google 搜索技巧');
     });
 
     it('一行结果带上查询条件和探索页网址;走势是空的 [] 时没有结果', () => {
@@ -150,8 +153,8 @@ describe('exploreTrends', () => {
         expect(page.startNetworkCapture).toHaveBeenCalledWith('/_/TrendsUi/data/batchexecute');
         expect(page.goto).toHaveBeenCalledWith(exploreUrl(normalizeQuery({ keywords: '露营' })), { waitUntil: 'none' });
         expect(page.evaluate).toHaveBeenCalledWith(REVEAL_RELATED_JS);
-        expect(page.readNetworkCapture).toHaveBeenCalledTimes(1);
-        expect(page.readNetworkCapture).toHaveBeenCalledWith({ retainIncomplete: true });
+        // 走势和地区到了读一次,最后再读一次;都留着还在路上的条目
+        expect(page.readNetworkCapture.mock.calls).toEqual([[{ retainIncomplete: true }], [{ retainIncomplete: true }]]);
         expect(row.timeline).toHaveLength(61);
         expect(row.related[0].keyword).toBe('露营');
     });
@@ -186,11 +189,12 @@ describe('exploreTrends', () => {
             states: [shown([RPC.timeline, RPC.regions]), shown([RPC.timeline, RPC.regions, RPC.related])],
         });
         page.readNetworkCapture = vi.fn()
-            .mockResolvedValueOnce([...entriesOf({ ...samples.single5y, related: [] }), entry(RPC.related, undefined)])
+            .mockResolvedValueOnce(entriesOf({ ...samples.single5y, related: [] }))
+            .mockResolvedValueOnce([entry(RPC.related, undefined)])
             .mockResolvedValueOnce([entry(RPC.related, samples.single5y.related[0])]);
         const [row] = await exploreTrends(page, { keywords: '露营' }, deps);
-        expect(page.readNetworkCapture).toHaveBeenCalledTimes(2);
-        expect(page.readNetworkCapture).toHaveBeenNthCalledWith(1, { retainIncomplete: true });
+        expect(page.readNetworkCapture).toHaveBeenCalledTimes(3);
+        expect(page.readNetworkCapture).toHaveBeenNthCalledWith(2, { retainIncomplete: true });
         expect(row.related[0].keyword).toBe('露营');
     });
 
@@ -236,12 +240,14 @@ describe('exploreTrends', () => {
         expect(row.related).toEqual([]);
     });
 
-    it('走势接口回的是空的 []:报查得太频繁', async () => {
+    it('走势接口回的是空的 []:马上报查得太频繁,不再等相关搜索', async () => {
         const { page, deps } = fakePage({
             states: [shown([RPC.timeline, RPC.regions])],
             entries: entriesOf({ ...samples.empty, related: [] }),
         });
         await expect(exploreTrends(page, { keywords: '露营' }, deps)).rejects.toThrow(RATE_LIMITED);
+        expect(page.evaluate).not.toHaveBeenCalledWith(REVEAL_RELATED_JS);
+        expect(page.evaluate.mock.calls.filter(([js]) => js === PAGE_STATE_JS)).toHaveLength(1);
     });
 
     it('429:先打开一次首页再查;第二次还是 429 就报查得太频繁', async () => {
@@ -285,6 +291,8 @@ describe('exploreTrends', () => {
         const { page, deps } = fakePage({ states: [shown([RPC.regions], { hidden: true })] });
         await expect(exploreTrends(page, { keywords: '露营' }, deps)).rejects.toThrow(WINDOW_HIDDEN);
         expect(page.cdp).toHaveBeenCalledWith('Page.bringToFront');
+        // 先切成当前标签页再报告:爪爪按窗口标题找查询窗口
+        expect(page.cdp.mock.invocationCallOrder[0]).toBeLessThan(deps.progress.mock.invocationCallOrder[0]);
         expect(deps.progress.mock.calls).toEqual([[PROGRESS.hidden]]);
         expect(page.evaluate.mock.calls.filter(([js]) => js === PAGE_STATE_JS).length).toBeGreaterThan(40);
     });

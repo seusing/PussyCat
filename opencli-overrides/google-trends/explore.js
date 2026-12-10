@@ -32,8 +32,8 @@ async function readCapture(page, options) {
 }
 
 /**
- * 等数据时轮询页面自己的 Resource Timing 看哪些接口已经回来,不读抓包:抓包缓冲读一次就清空,
- * 所以只在最后读。窗口被挡住、又露出来时在 stderr 各报一行(PROGRESS)。
+ * 等数据时轮询页面自己的 Resource Timing 看哪些接口已经回来。抓包缓冲读一次就清空,所以只读两回:
+ * 走势和地区到了读一次(看 Google 给没给数据),最后再读一次。窗口被挡住、又露出来时在 stderr 各报一行(PROGRESS)。
  */
 export async function exploreTrends(page, kwargs = {}, { now = Date.now, delay = realDelay, progress = writeProgress } = {}) {
     const query = normalizeQuery(kwargs);
@@ -44,6 +44,8 @@ export async function exploreTrends(page, kwargs = {}, { now = Date.now, delay =
     }
     await page.goto(url, { waitUntil: 'none' });
 
+    // 已经读出来的抓包条目:走势一回来就先读一次,看 Google 是不是暂时不给数据
+    const entries = [];
     let retried = false;
     let hiddenSince = null;
     // 正在等哪个词的相关搜索:第几个词、点它之前已经回来几次、从什么时候开始等
@@ -61,6 +63,7 @@ export async function exploreTrends(page, kwargs = {}, { now = Date.now, delay =
             await page.goto(HOME_URL, { waitUntil: 'load' });
             await delay(2000);
             await readCapture(page);
+            entries.length = 0;
             await page.goto(url, { waitUntil: 'none' });
             related = null;
             continue;
@@ -79,8 +82,9 @@ export async function exploreTrends(page, kwargs = {}, { now = Date.now, delay =
             if (state.hidden) {
                 if (hiddenSince === null) {
                     hiddenSince = now();
-                    progress(PROGRESS.hidden);
+                    // 先把查询页切成窗口里当前的标签页,窗口标题就是查询页的;爪爪按标题找到窗口切到前面
                     if (typeof page.cdp === 'function') await page.cdp('Page.bringToFront').catch(() => {});
+                    progress(PROGRESS.hidden);
                 }
                 else if (now() - hiddenSince > HIDDEN_WAIT_MS) {
                     throw new CommandExecutionError(WINDOW_HIDDEN);
@@ -88,9 +92,14 @@ export async function exploreTrends(page, kwargs = {}, { now = Date.now, delay =
                 continue;
             }
             if (!ready) continue;
+            if (!related) {
+                // 走势回来的是空的 [] 就是 Google 暂时不给数据,不必再等相关搜索。还在路上的条目留到后面读
+                entries.push(...await readCapture(page, { retainIncomplete: true }));
+                if (timelineWithheld(entries)) throw new CommandExecutionError(RATE_LIMITED);
+                related = { index: 0, base: 0, since: now() };
+            }
             // 走势和地区到了,再要相关搜索:滚到那块,第一个词的自己加载。每轮都再滚一次:
             // 标题可能还没渲染出来,也可能被上面刚画好的图表挤出了视野
-            if (!related) related = { index: 0, base: 0, since: now() };
             if (related.index === 0) await evaluate(page, REVEAL_RELATED_JS);
             if (now() - related.since < RELATED_WAIT_MS) continue;
         }
@@ -103,7 +112,7 @@ export async function exploreTrends(page, kwargs = {}, { now = Date.now, delay =
     }
 
     // 还在路上的请求留到下一次读(OpenCLI 2.0 起支持;不留的话它回来时已经没人收)
-    const entries = await readCapture(page, { retainIncomplete: true });
+    entries.push(...await readCapture(page, { retainIncomplete: true }));
     let row = trendsRow(query, entries);
     if (!row || row.related.length < query.keywords.length) {
         // 最后一个请求可能刚好在路上

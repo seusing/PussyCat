@@ -155,6 +155,28 @@ test('命令报告查询窗口被挡住、又露出来:跟着记下;别的运行
   expect(useTrends.getState().running?.windowHidden).toBe(false)
 })
 
+test('桌面壳里:查询窗口被挡住时替用户切到前面,一次查询只切一次;查完切回爪爪', () => {
+  const { host, started } = fakeHost()
+  const queryWindow = { raise: vi.fn(async () => true), restore: vi.fn(async () => {}) }
+  useTrends.getState().bindHost(host)
+  useTrends.getState().bindQueryWindow(queryWindow)
+  useTrends.getState().run(QUERY)
+  const { runId } = started[0]
+  const output = (text: string) => useTrends.getState().handleOutput({ runId, seq: 1, at: 1, stream: 'stderr', text })
+
+  output('google-trends: window-hidden')
+  output('google-trends: window-visible')
+  output('google-trends: window-hidden')
+  expect(queryWindow.raise).toHaveBeenCalledTimes(1)
+  expect(useTrends.getState().running?.windowHidden).toBe(true)
+  useTrends.getState().handleDone(done(runId, { result: [rowFor(QUERY)] }))
+  expect(queryWindow.restore).toHaveBeenCalledTimes(1)
+
+  // 没切过就不切回来
+  finish(QUERY, started)
+  expect(queryWindow.restore).toHaveBeenCalledTimes(1)
+})
+
 test('停止:取消那条运行,取消后的结束事件不算报错', () => {
   const { host, started, cancelled } = fakeHost()
   useTrends.getState().bindHost(host)

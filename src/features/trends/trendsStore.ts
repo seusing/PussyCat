@@ -14,16 +14,24 @@ const UNREADABLE = 'Google 趋势：返回的数据看不懂，需要更新爪�
 export type TrendsEntry = { id: string; at: number; result: TrendsResult }
 export type TrendsFailure = { text: string; detail?: string; query: TrendsQuery }
 
+/** 桌面壳把 Chrome 里的查询窗口切到前面、查完再切回爪爪;浏览器里的开发预览没有。 */
+export type TrendsQueryWindow = { raise: () => Promise<boolean>; restore: () => Promise<void> }
+
 type TrendsState = {
   host: HostBridge | null
+  queryWindow: TrendsQueryWindow | null
   /** 最近的查询,新的在前 */
   recent: TrendsEntry[]
   /** 正在看的那次;没有查过时为 null */
   shownId: string | null
-  /** 正在跑的查询;同一时间只跑一条。windowHidden:Chrome 里的查询窗口被挡住了,页面不取数据 */
-  running: { runId: string; query: TrendsQuery; startedAt: number; windowHidden?: boolean } | null
+  /**
+   * 正在跑的查询;同一时间只跑一条。windowHidden:Chrome 里的查询窗口被挡住了,页面不取数据。
+   * raised:这次已经替用户把它切到前面过(只切一次,用户又切走就只留提示)
+   */
+  running: { runId: string; query: TrendsQuery; startedAt: number; windowHidden?: boolean; raised?: boolean } | null
   failure: TrendsFailure | null
   bindHost: (host: HostBridge) => void
+  bindQueryWindow: (queryWindow: TrendsQueryWindow) => void
   run: (query: TrendsQuery) => void
   stop: () => void
   /** 显示「最近」里存着的结果,不重新查 */
@@ -70,8 +78,10 @@ function initialState() {
 
 export const useTrends = create<TrendsState>((set, get) => ({
   host: null,
+  queryWindow: null,
   ...initialState(),
   bindHost: (host) => set({ host }),
+  bindQueryWindow: (queryWindow) => set({ queryWindow }),
 
   run: (query) => {
     const { host, running } = get()
@@ -99,13 +109,18 @@ export const useTrends = create<TrendsState>((set, get) => ({
   handleOutput: (event) => {
     const { running } = get()
     if (!running || event.runId !== running.runId || event.stream !== 'stderr') return
-    if (event.text.includes(TRENDS_PROGRESS.hidden)) set({ running: { ...running, windowHidden: true } })
-    else if (event.text.includes(TRENDS_PROGRESS.visible)) set({ running: { ...running, windowHidden: false } })
+    if (event.text.includes(TRENDS_PROGRESS.hidden)) {
+      const { queryWindow } = get()
+      const raise = queryWindow !== null && !running.raised
+      set({ running: { ...running, windowHidden: true, raised: running.raised || raise } })
+      if (raise) queryWindow.raise().catch((error: unknown) => console.warn('[trends] raising the query window failed', error))
+    } else if (event.text.includes(TRENDS_PROGRESS.visible)) set({ running: { ...running, windowHidden: false } })
   },
 
   handleDone: (event) => {
     const { running } = get()
     if (!running || event.runId !== running.runId) return
+    if (running.raised) get().queryWindow?.restore().catch((error: unknown) => console.warn('[trends] returning to 爪爪 failed', error))
     if (event.outcome === 'cancelled') {
       set({ running: null })
       return
@@ -135,5 +150,5 @@ export const selectShown = (state: Pick<TrendsState, 'recent' | 'shownId'>): Tre
 
 /** 测试用:按 localStorage 重新读一遍,清掉运行状态。 */
 export function resetTrendsForTests(): void {
-  useTrends.setState({ host: null, ...initialState() })
+  useTrends.setState({ host: null, queryWindow: null, ...initialState() })
 }

@@ -178,9 +178,13 @@ export function regionsFrom(payloads, keywords) {
         .map(([code, name, value]) => ({ code, name: String(name ?? code), values: [value] }));
 }
 
-/** Google 给的查询词按词切开、用空格隔着(「露营 地」);两个汉字之间的空格去掉。 */
+/**
+ * Google 给的查询词按词切开、用空格隔着(「露营 地」「踊る 大 捜査 線」);两个汉字或假名之间的空格去掉,
+ * 拉丁字母的词之间照留。
+ */
 export function joinQueryWords(text) {
-    return String(text ?? '').trim().replace(/(?<=[\p{Script=Han}])\s+(?=[\p{Script=Han}])/gu, '');
+    return String(text ?? '').trim()
+        .replace(/(?<=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー])\s+(?=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー])/gu, '');
 }
 
 function relatedItems(rows, valueAt, changeAt) {

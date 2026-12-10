@@ -46,4 +46,6 @@ windows = { version = "0.61", features = [
   "Win32_System_Threading",
   # CreateJobObjectW 的签名带 SECURITY_ATTRIBUTES,windows-rs 把它 gate 在 Win32_Security 后面。
   "Win32_Security",
+  # 「Google 趋势」:把 Chrome 里的查询窗口切到前面(trends_window.rs)
+  "Win32_UI_WindowsAndMessaging",
 ] }
