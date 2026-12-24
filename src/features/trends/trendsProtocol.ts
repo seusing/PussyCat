@@ -1,4 +1,5 @@
 // 「Google 趋势」页和爪爪原生命令 google-trends/explore(opencli-overrides/google-trends/explore.js)之间的约定。
+import { DEFAULT_TIME, commandTime, isCommandTime, timeLabel, type TrendsTime } from './trendsTime'
 
 export const TRENDS_COMMAND = 'google-trends/explore'
 const RUN_PREFIX = 'trends:'
@@ -9,9 +10,9 @@ export const TRENDS_PROGRESS = { hidden: 'google-trends: window-hidden', visible
 export const isTrendsRunId = (runId: string) => runId.startsWith(RUN_PREFIX)
 export const trendsRunId = (nonce: string) => `${RUN_PREFIX}${nonce}`
 
-export type TrendsTime = 'today 1-m' | 'today 3-m' | 'today 12-m' | 'today 5-y' | 'all'
 export type TrendsProperty = 'web' | 'images' | 'news' | 'froogle' | 'youtube'
 
+/** 关键词是空的就是查热词 */
 export type TrendsQuery = { keywords: string[]; geo: string; time: TrendsTime; property: TrendsProperty }
 
 /** 走势上的一个点:time / end 是这一段的起止(UTC 秒),values 按关键词顺序,partial 是还没统计完的最后一段。 */
@@ -21,6 +22,9 @@ export type TrendsRegion = { code: string; name: string; values: number[] }
 /** 热门:value 是热度;上升:change 是涨幅(%),达到 BREAKOUT 是「暴增」。 */
 export type TrendsRelatedItem = { query: string; value: number; change: number }
 export type TrendsRelated = { keyword: string; top: TrendsRelatedItem[]; rising: TrendsRelatedItem[] }
+
+/** 探索页的热词榜:这段时间里涨得最快和搜得最多的词 */
+export type HotWords = { url: string; rising: TrendsRelatedItem[]; top: TrendsRelatedItem[]; demo?: boolean }
 
 export type TrendsResult = TrendsQuery & {
   url: string
@@ -33,16 +37,7 @@ export type TrendsResult = TrendsQuery & {
 
 export const BREAKOUT = 5000
 
-export const DEFAULT_TIME: TrendsTime = 'today 5-y'
 export const DEFAULT_PROPERTY: TrendsProperty = 'web'
-
-export const TIME_OPTIONS: ReadonlyArray<{ value: TrendsTime; label: string }> = [
-  { value: 'today 1-m', label: '过去 30 天' },
-  { value: 'today 3-m', label: '过去 90 天' },
-  { value: 'today 12-m', label: '过去 12 个月' },
-  { value: 'today 5-y', label: '过去 5 年' },
-  { value: 'all', label: '2004 年至今' },
-]
 
 export const PROPERTY_OPTIONS: ReadonlyArray<{ value: TrendsProperty; label: string }> = [
   { value: 'web', label: '网页搜索' },
@@ -81,7 +76,6 @@ export const GEO_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
 const labelOf = <T extends string>(options: ReadonlyArray<{ value: T; label: string }>, value: T) =>
   options.find((option) => option.value === value)?.label ?? value
 
-export const timeLabel = (time: TrendsTime) => labelOf(TIME_OPTIONS, time)
 export const propertyLabel = (property: TrendsProperty) => labelOf(PROPERTY_OPTIONS, property)
 export const geoLabel = (geo: string) => labelOf(GEO_OPTIONS, geo)
 
@@ -109,9 +103,9 @@ export function sameQuery(a: TrendsQuery, b: TrendsQuery): boolean {
 /** 命令行参数;是默认值的参数不传。 */
 export function trendsArgv(query: TrendsQuery): string[] {
   return [
-    'google-trends', 'explore', query.keywords.join(','),
+    'google-trends', 'explore', ...(query.keywords.length ? [query.keywords.join(',')] : []),
     ...(query.geo ? ['--geo', query.geo] : []),
-    ...(query.time !== DEFAULT_TIME ? ['--time', query.time] : []),
+    ...(query.time !== DEFAULT_TIME ? ['--time', commandTime(query.time)] : []),
     ...(query.property !== DEFAULT_PROPERTY ? ['--property', query.property] : []),
     '-f', 'json',
   ]
@@ -152,7 +146,7 @@ export function parseTrendsResult(rows: unknown): TrendsResult | null {
   const { keywords } = row
   if (!Array.isArray(keywords) || keywords.length < 1 || keywords.length > MAX_KEYWORDS) return null
   if (!keywords.every((word): word is string => typeof word === 'string' && word.length > 0)) return null
-  const time = TIME_OPTIONS.find((option) => option.value === row.time)?.value
+  const time = isCommandTime(row.time) ? row.time : undefined
   const property = PROPERTY_OPTIONS.find((option) => option.value === row.property)?.value
   if (!time || !property || typeof row.geo !== 'string' || typeof row.url !== 'string') return null
   if (!Array.isArray(row.timeline) || row.timeline.length === 0) return null
@@ -171,6 +165,18 @@ export function parseTrendsResult(rows: unknown): TrendsResult | null {
     timeline: timeline as TrendsPoint[], regions, related,
     ...(row.demo === true ? { demo: true } : {}),
   }
+}
+
+/** 校验查热词回来的那一行;一个词都没有就不认。 */
+export function parseHotWords(rows: unknown): HotWords | null {
+  const row = Array.isArray(rows) ? rows[0] : undefined
+  if (!isRecord(row) || typeof row.url !== 'string' || !Array.isArray(row.related)) return null
+  const group: unknown = row.related[0]
+  if (!isRecord(group)) return null
+  const rising = relatedItems(group.rising)
+  const top = relatedItems(group.top)
+  if (!rising.length && !top.length) return null
+  return { url: row.url, rising, top, ...(row.demo === true ? { demo: true } : {}) }
 }
 
 // 命令自己写的中文说明(查得太频繁、页面没给数据、窗口被挡住、要人机验证……),宿主把它放在 detail 里

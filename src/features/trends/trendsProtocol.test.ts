@@ -1,5 +1,5 @@
 import {
-  isTrendsRunId, parseKeywords, parseTrendsResult, queryLabel, sameQuery, trendsArgv, trendsErrorText, trendsRunId,
+  isTrendsRunId, parseHotWords, parseKeywords, parseTrendsResult, queryLabel, sameQuery, trendsArgv, trendsErrorText, trendsRunId,
   type TrendsQuery,
 } from './trendsProtocol'
 
@@ -32,6 +32,14 @@ describe('关键词和参数', () => {
     ])
   })
 
+  it('没有关键词是查热词,不带位置参数;今年和去年换成日期', () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 24, 12) })
+    expect(trendsArgv({ ...QUERY, keywords: [], geo: 'US', time: 'this-year' }))
+      .toEqual(['google-trends', 'explore', '--geo', 'US', '--time', '2026-01-01 2026-12-24', '-f', 'json'])
+    expect(trendsArgv({ ...QUERY, time: 'last-year' })).toEqual(['google-trends', 'explore', '露营', '--time', '2025-01-01 2025-12-31', '-f', 'json'])
+    vi.useRealTimers()
+  })
+
   it('run id 带 trends: 前缀,别的运行不认', () => {
     expect(isTrendsRunId(trendsRunId('abc'))).toBe(true)
     expect(isTrendsRunId('login-check:xiaohongshu:1')).toBe(false)
@@ -50,7 +58,24 @@ describe('关键词和参数', () => {
   })
 })
 
+describe('parseHotWords', () => {
+  const words = [{ query: 'weather', value: 100, change: 10 }]
+  it('取出上升和热门两栏;一个词都没有就不认', () => {
+    const row = { ...ROW, keywords: [], timeline: [], regions: [], related: [{ keyword: '', top: words, rising: [] }] }
+    expect(parseHotWords([row])).toEqual({ url: ROW.url, rising: [], top: words })
+    expect(parseHotWords([{ ...row, demo: true }])?.demo).toBe(true)
+    expect(parseHotWords([{ ...row, related: [{ keyword: '', top: [], rising: [] }] }])).toBeNull()
+    expect(parseHotWords([])).toBeNull()
+  })
+})
+
 describe('parseTrendsResult', () => {
+  it('短时间和自定义日期也认', () => {
+    expect(parseTrendsResult([{ ...ROW, time: 'now 1-H' }])?.time).toBe('now 1-H')
+    expect(parseTrendsResult([{ ...ROW, time: '2026-11-01 2026-11-30' }])?.time).toBe('2026-11-01 2026-11-30')
+    expect(parseTrendsResult([{ ...ROW, time: 'this-year' }])).toBeNull()
+  })
+
   it('认得命令给出的一行:最后一段带 partial,地区和相关搜索照原样', () => {
     const result = parseTrendsResult([ROW])
     expect(result).toEqual(ROW)

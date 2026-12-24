@@ -2,11 +2,12 @@ import { cli, Strategy } from '@jackwener/opencli/registry';
 import { CommandExecutionError } from '@jackwener/opencli/errors';
 import {
     CAPTURE_PATTERN, CAPTURE_UNSUPPORTED, DEFAULT_TIMEOUT_SECONDS, HOME_URL, MAX_TIMEOUT_SECONDS, NO_DATA_FROM_PAGE, PAGE_STATE_JS,
-    PROGRESS, PROPERTY_CHOICES, RATE_LIMITED, REVEAL_RELATED_JS, RPC, TIME_CHOICES, WINDOW_HIDDEN,
-    callCount, clampTimeout, exploreUrl, isRateLimited, normalizeQuery, pageFailure, selectRelatedJs, timelineWithheld, trendsRow,
+    PROGRESS, PROPERTY_CHOICES, RATE_LIMITED, REVEAL_RELATED_JS, RPC, TIME_HELP, TIME_UNSUPPORTED, WINDOW_HIDDEN,
+    callCount, clampTimeout, exploreUrl, isRateLimited, normalizeQuery, pageFailure, selectRelatedJs, trendsRow, withheld,
 } from './trends-helpers.js';
 
 // 爪爪原生的 Google 趋势查询:在前台窗口里打开探索页,等页面自己取完走势、地区和相关搜索,再一次读出抓到的响应。
+// 不给关键词就是查热词:探索页只有「用户搜索的内容」一块,没有走势和地区。
 export * from './trends-helpers.js';
 
 const POLL_MS = 1000;
@@ -37,6 +38,7 @@ async function readCapture(page, options) {
  */
 export async function exploreTrends(page, kwargs = {}, { now = Date.now, delay = realDelay, progress = writeProgress } = {}) {
     const query = normalizeQuery(kwargs);
+    const hot = query.keywords.length === 0;
     const url = exploreUrl(query);
     const deadline = now() + clampTimeout(kwargs.timeout) * 1000 - 5000;
     if (typeof page.startNetworkCapture !== 'function' || await page.startNetworkCapture(CAPTURE_PATTERN) === false) {
@@ -68,7 +70,8 @@ export async function exploreTrends(page, kwargs = {}, { now = Date.now, delay =
             related = null;
             continue;
         }
-        const ready = callCount(state, RPC.timeline) > 0 && callCount(state, RPC.regions) > 0;
+        if (hot && state.timeUnsupported) throw new CommandExecutionError(TIME_UNSUPPORTED);
+        const ready = hot || (callCount(state, RPC.timeline) > 0 && callCount(state, RPC.regions) > 0);
         const loaded = callCount(state, RPC.related);
         const arrived = ready && related !== null && (related.index === 0 ? loaded > 0 : loaded > related.base);
         if (!state.hidden && hiddenSince !== null) {
@@ -94,14 +97,17 @@ export async function exploreTrends(page, kwargs = {}, { now = Date.now, delay =
             if (!ready) continue;
             if (!related) {
                 // 走势回来的是空的 [] 就是 Google 暂时不给数据,不必再等相关搜索。还在路上的条目留到后面读
-                entries.push(...await readCapture(page, { retainIncomplete: true }));
-                if (timelineWithheld(entries)) throw new CommandExecutionError(RATE_LIMITED);
+                if (!hot) {
+                    entries.push(...await readCapture(page, { retainIncomplete: true }));
+                    if (withheld(entries, RPC.timeline)) throw new CommandExecutionError(RATE_LIMITED);
+                }
                 related = { index: 0, base: 0, since: now() };
             }
             // 走势和地区到了,再要相关搜索:滚到那块,第一个词的自己加载。每轮都再滚一次:
             // 标题可能还没渲染出来,也可能被上面刚画好的图表挤出了视野
             if (related.index === 0) await evaluate(page, REVEAL_RELATED_JS);
-            if (now() - related.since < RELATED_WAIT_MS) continue;
+            // 热词只等这一块,一直等到时间用完
+            if (hot || now() - related.since < RELATED_WAIT_MS) continue;
         }
         // 这个词的相关搜索到了,或者等不来:比较多个词时点下一个
         const next = related.index + 1;
@@ -121,7 +127,7 @@ export async function exploreTrends(page, kwargs = {}, { now = Date.now, delay =
         row = trendsRow(query, entries);
     }
     if (row) return [row];
-    if (timelineWithheld(entries)) throw new CommandExecutionError(RATE_LIMITED);
+    if (withheld(entries, hot ? RPC.related : RPC.timeline)) throw new CommandExecutionError(RATE_LIMITED);
     throw new CommandExecutionError(state.hidden ? WINDOW_HIDDEN : NO_DATA_FROM_PAGE);
 }
 
@@ -137,9 +143,9 @@ export const command = cli({
     // 页面看不见时图表不请求数据
     defaultWindowMode: 'foreground',
     args: [
-        { name: 'keywords', type: 'str', required: true, positional: true, help: 'Up to 5 search terms, comma-separated' },
+        { name: 'keywords', type: 'str', required: false, positional: true, help: 'Up to 5 search terms, comma-separated; empty lists the top and rising searches' },
         { name: 'geo', type: 'string', default: '', required: false, help: 'Country code such as US; empty means worldwide' },
-        { name: 'time', type: 'string', default: 'today 5-y', required: false, choices: TIME_CHOICES, help: 'Time range' },
+        { name: 'time', type: 'string', default: 'today 5-y', required: false, help: TIME_HELP },
         { name: 'property', type: 'string', default: 'web', required: false, choices: PROPERTY_CHOICES, help: 'Search type' },
         // 声明 timeout,opencli 才按它给整条命令计时;不声明就落到全局 60s
         { name: 'timeout', type: 'int', default: DEFAULT_TIMEOUT_SECONDS, required: false, help: `Seconds to wait for the page (max ${MAX_TIMEOUT_SECONDS})` },

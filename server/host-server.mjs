@@ -18,6 +18,7 @@ import { VkSidecarError } from './vk-sidecar.mjs'
 import { VkRuntimeError } from './vk-runtime.mjs'
 import { VkCapabilityPackError, getCapabilityPack, projectCapabilityPacks } from './vk-capability-packs.mjs'
 import { WechatArticleError, fetchWechatArticle, requestArticleImage } from './wechat-article.mjs'
+import { TrendingNowError, fetchTrendingNow } from './trending-now.mjs'
 import { createXhsAccountMemory } from './xhs-account.mjs'
 import { checkOpencliRelease } from './opencli-release.mjs'
 import { OpencliUpdateError, createOpencliUpdate } from './opencli-update.mjs'
@@ -249,6 +250,7 @@ export function createHostServer({
   inspirationStore = null,
   agentHistoryStore = null,
   wechatArticle = { fetchWechatArticle, requestArticleImage },
+  trendingNow = fetchTrendingNow,
   // 「登录信息」里小红书账号所在地区;不给就只记在内存里(测试、开发直连)
   xhsAccount = createXhsAccountMemory(),
   // 给 OpenCLI 子进程的代理环境变量;装机版接的是系统代理(system-proxy.mjs),不给就不加
@@ -566,6 +568,12 @@ export function createHostServer({
         return
       }
 
+      // 「Google 趋势」首页的热词榜(见 trending-now.mjs)。失败带 reasonCode(network / rate-limited / unreadable)。
+      if (url.pathname === '/trends/trending' && request.method === 'GET') {
+        writeJson(response, 200, await trendingNow(url.searchParams.get('geo') ?? '', Number(url.searchParams.get('hours'))))
+        return
+      }
+
       // 灵感库整份读写,落在爪爪数据目录下的文件里(见 inspiration-store.mjs)。
       // body 上限由存储自己定(默认 50MB),不走全局的 maxBodyBytes。
       if (url.pathname === '/inspiration/library' && (request.method === 'GET' || request.method === 'PUT')) {
@@ -766,6 +774,7 @@ export function createHostServer({
           || error instanceof VkRuntimeError
           || error instanceof VkCapabilityPackError
           || error instanceof WechatArticleError
+          || error instanceof TrendingNowError
           || error instanceof DocumentStoreError
           || error instanceof OpencliUpdateError
           ? error.statusCode

@@ -32,6 +32,9 @@ export function TrendsChart({ result }: { result: TrendsResult }) {
 
   useEffect(() => {
     const host = hostRef.current
+    // 图表按 UTC 写时间;按小时和分钟的点挪成本地时间,轴上的钟点才对
+    const axisTime = (point: TrendsPoint) =>
+      (granularity === 'time' ? point.time - new Date(point.time * 1000).getTimezoneOffset() * 60 : point.time) as UTCTimestamp
     if (!host) return undefined
     const theme = readTheme(host, result.keywords.length)
     const api = createChart(host, {
@@ -39,7 +42,7 @@ export function TrendsChart({ result }: { result: TrendsResult }) {
       layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: theme.text, fontSize: 11 },
       grid: { vertLines: { visible: false }, horzLines: { color: theme.grid } },
       rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.06, bottom: 0.04 } },
-      timeScale: { borderColor: theme.axis, fixLeftEdge: true, fixRightEdge: true, lockVisibleTimeRangeOnResize: true },
+      timeScale: { borderColor: theme.axis, fixLeftEdge: true, fixRightEdge: true, lockVisibleTimeRangeOnResize: true, timeVisible: granularity === 'time', secondsVisible: false },
       crosshair: {
         mode: CrosshairMode.Normal,
         vertLine: { color: theme.axis, width: 1, style: LineStyle.Solid, labelVisible: false },
@@ -62,10 +65,10 @@ export function TrendsChart({ result }: { result: TrendsResult }) {
         priceFormat: { type: 'price', precision: 0, minMove: 1 },
         autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }),
       })
-      series.setData(result.timeline.map((point) => ({ time: point.time as UTCTimestamp, value: point.values[index] })))
+      series.setData(result.timeline.map((point) => ({ time: axisTime(point), value: point.values[index] })))
     })
     api.timeScale().fitContent()
-    const byTime = new Map(result.timeline.map((point) => [point.time, point]))
+    const byTime = new Map(result.timeline.map((point) => [axisTime(point) as number, point]))
     api.subscribeCrosshairMove((param) => {
       const point = typeof param.time === 'number' ? byTime.get(param.time) : undefined
       setHover(point && param.point ? { point, x: param.point.x, y: param.point.y } : null)
@@ -74,7 +77,7 @@ export function TrendsChart({ result }: { result: TrendsResult }) {
       setHover(null)
       api.remove()
     }
-  }, [result])
+  }, [result, granularity])
 
   const width = hostRef.current?.clientWidth ?? 0
   const left = hover ? (hover.x + 16 + TOOLTIP_WIDTH > width ? Math.max(0, hover.x - 16 - TOOLTIP_WIDTH) : hover.x + 16) : 0

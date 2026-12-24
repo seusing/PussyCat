@@ -10,6 +10,7 @@ import { createHostServer } from './host-server.mjs'
 import { createCatalogService } from './catalog-service.mjs'
 import { buildExecutionPolicy, loadExecutionPolicy } from './policy.mjs'
 import { canonicalJson } from './policy-fingerprint.mjs'
+import { TrendingNowError } from './trending-now.mjs'
 import { WechatArticleError } from './wechat-article.mjs'
 import { createXhsAccountMemory } from './xhs-account.mjs'
 
@@ -79,6 +80,23 @@ function post(baseUrl, path, body, requestOrigin = origin) {
     body: JSON.stringify(body),
   })
 }
+
+describe('trending now route', () => {
+  it('returns the list for the region and hours, and maps failures to reasonCode', async () => {
+    const trends = [{ term: 'navidad', start: 1798000000, volume: 100000, growth: 1000, categories: [11] }]
+    const trendingNow = vi.fn(async () => ({ trends }))
+    const { baseUrl } = await setup({ trendingNow })
+    const response = await fetch(`${baseUrl}/trends/trending?geo=US&hours=168`, { headers: { Origin: origin } })
+    expect(response.status).toBe(200)
+    await expect(response.json()).resolves.toEqual({ trends })
+    expect(trendingNow).toHaveBeenCalledWith('US', 168)
+
+    trendingNow.mockRejectedValueOnce(new TrendingNowError(502, 'network', 'fetch failed'))
+    const failed = await fetch(`${baseUrl}/trends/trending?geo=US&hours=24`, { headers: { Origin: origin } })
+    expect(failed.status).toBe(502)
+    await expect(failed.json()).resolves.toMatchObject({ reasonCode: 'network' })
+  })
+})
 
 describe('wechat article routes', () => {
   const article = { finalUrl: 'https://mp.weixin.qq.com/s/abc', html: '<div id="js_content">正文</div>' }

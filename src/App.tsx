@@ -9,6 +9,7 @@ import { AcknowledgeDialog } from './features/config/AcknowledgeDialog'
 import { useAppStore, isTerminal, activeRunCount, commandTabs, MANUAL_RUN_CONCURRENCY } from './store/appStore'
 import { buildArgv } from './data/command'
 import { createMockHost } from './host/mockHost'
+import { demoTrending } from './host/mockTrends'
 import { snapshotCatalogSource, type CatalogSource } from './host'
 import { validate } from './features/config/validation'
 import { LoginStatusPanel } from './features/login/LoginStatusPanel'
@@ -20,6 +21,7 @@ import { AgentPanel } from './features/agent/AgentPanel'
 import { TrendsPanel } from './features/trends/TrendsPanel'
 import { useTrends } from './features/trends/trendsStore'
 import { isTrendsRunId } from './features/trends/trendsProtocol'
+import { fetchTrending } from './features/trends/trending'
 import {
   isLoginCheckRunId, loginCheckFailure, loginCheckRunId, parseWhoamiResult, siteOfLoginCheckRunId,
 } from './data/loginStatus'
@@ -157,7 +159,9 @@ export default function App({
   }, [host, catalogSource, mode, setCommands, setCatalogStatus, setMode])
 
   useEffect(() => { useAppStore.getState().hydratePreferences() }, [])
-  useEffect(() => { useTrends.getState().bindHost(host) }, [host])
+  useEffect(() => {
+    useTrends.getState().bindHost(host, mode === 'connected' ? (geo, hours) => fetchTrending(baseUrl, geo, hours) : demoTrending)
+  }, [host, mode, baseUrl])
 
   useEffect(() => {
     setVisitedModules((current) => current.has(activeModule)

@@ -4,7 +4,8 @@ import { ArgumentError, AuthRequiredError, CliError, CommandExecutionError } fro
 // 生成的 reCAPTCHA 令牌,所以这里只抓页面收到的响应,不自己拼请求。三个接口都是 batchexecute,按 rpcids 区分。
 // 页面不可见时图表不请求数据,命令用前台窗口(explore.js 的 defaultWindowMode)。
 
-export const TIME_CHOICES = ['today 1-m', 'today 3-m', 'today 12-m', 'today 5-y', 'all'];
+export const TIME_CHOICES = ['now 1-H', 'now 4-H', 'now 1-d', 'now 7-d', 'today 1-m', 'today 3-m', 'today 12-m', 'today 5-y', 'all'];
+export const TIME_HELP = `Time range: ${TIME_CHOICES.join(', ')}, or two dates such as "2026-11-01 2026-11-30"`;
 export const PROPERTY_CHOICES = ['web', 'youtube', 'news', 'images', 'froogle'];
 export const MAX_KEYWORDS = 5;
 export const DEFAULT_TIMEOUT_SECONDS = 90;
@@ -15,6 +16,7 @@ export const RPC = { timeline: 'g4kJzf', regions: 'qrLOJd', related: 'fXqlme' };
 /** 「暴增」:涨幅超出 Google 能给的上限 */
 export const BREAKOUT = 5000;
 const RELATED_LIMIT = 25;
+const HOT_LIMIT = 50;
 export const RESOURCE_BUFFER_SIZE = 1000;
 
 export const PAGE_UNREACHABLE = '打不开 Google 趋势（trends.google.com）：检查网络或代理后重试';
@@ -22,6 +24,8 @@ export const NEEDS_VERIFICATION = 'Google 要求人机验证：在 Chrome 里打
 export const NEEDS_SIGN_IN = 'Google 趋势：要先在 Chrome 里登录 Google，登录后重试';
 // 查得太频繁时,新版页面的走势、地区接口照样回 200,只是数据是空的 []
 export const RATE_LIMITED = 'Google 趋势：查得太频繁，Google 暂时不给数据，隔一小时以上再试';
+// 热词榜:最近 7 天以内的时间段,探索页只认「过去 7 天」
+export const TIME_UNSUPPORTED = 'Google 趋势：这段时间没有热词榜，换成过去 7 天或更早的时间';
 export const NO_DATA_FROM_PAGE = 'Google 趋势：页面没有给出数据，可能改版了，需要更新爪爪';
 export const WINDOW_HIDDEN = 'Google 趋势：查询窗口一直被挡住，没取到数据。重试时点任务栏里的 Chrome，把它切到最前面';
 // 命令在 stderr 上报的进度:查询窗口被挡住、又露出来了(「Google 趋势」页据此提示把窗口切到前面)
@@ -32,22 +36,34 @@ export function splitKeywords(text) {
     return [...new Set(String(text ?? '').split(/[,，、]/).map((word) => word.trim()).filter(Boolean))];
 }
 
-/** @returns {{ keywords: string[], geo: string, time: string, property: string }} */
+const isDay = (text) => /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(Date.parse(text)) && new Date(text).toISOString().startsWith(text);
+
+/** 预设的时间范围,或「起始日 结束日」(Google 趋势的数据从 2004 年开始)。 */
+export function isTime(time) {
+    if (TIME_CHOICES.includes(time)) return true;
+    const days = String(time).split(' ');
+    return days.length === 2 && days.every(isDay) && days[0] <= days[1] && days[0] >= '2004-01-01';
+}
+
+/**
+ * 关键词留空就是查热词:这段时间里搜得最多和涨得最快的词(探索页的「用户搜索的内容」)。
+ * @returns {{ keywords: string[], geo: string, time: string, property: string }}
+ */
 export function normalizeQuery(kwargs = {}) {
     const keywords = splitKeywords(kwargs.keywords);
-    if (keywords.length === 0) throw new ArgumentError('keywords is required');
     if (keywords.length > MAX_KEYWORDS) throw new ArgumentError(`At most ${MAX_KEYWORDS} keywords, got ${keywords.length}`);
     const geo = String(kwargs.geo ?? '').trim().toUpperCase();
     if (geo && !/^[A-Z]{2}(?:-[A-Z0-9]{1,3})?$/.test(geo)) throw new ArgumentError(`geo must be a country code like US, got "${kwargs.geo}"`);
     const time = String(kwargs.time || 'today 5-y');
-    if (!TIME_CHOICES.includes(time)) throw new ArgumentError(`time must be one of: ${TIME_CHOICES.join(', ')}`);
+    if (!isTime(time)) throw new ArgumentError(`time must be one of: ${TIME_CHOICES.join(', ')}, or two dates such as "2026-11-01 2026-11-30"`);
     const property = String(kwargs.property || 'web');
     if (!PROPERTY_CHOICES.includes(property)) throw new ArgumentError(`property must be one of: ${PROPERTY_CHOICES.join(', ')}`);
     return { keywords, geo, time, property };
 }
 
 export function exploreUrl({ keywords, geo, time, property }) {
-    const params = [`q=${keywords.map(encodeURIComponent).join(',')}`, `date=${encodeURIComponent(time)}`];
+    const params = [`date=${encodeURIComponent(time)}`];
+    if (keywords.length) params.unshift(`q=${keywords.map(encodeURIComponent).join(',')}`);
     if (geo) params.push(`geo=${geo}`);
     if (property !== 'web') params.push(`gprop=${property}`);
     params.push('hl=zh-CN');
@@ -187,10 +203,10 @@ export function joinQueryWords(text) {
         .replace(/(?<=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー])\s+(?=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー])/gu, '');
 }
 
-function relatedItems(rows, valueAt, changeAt) {
+function relatedItems(rows, valueAt, changeAt, limit = RELATED_LIMIT) {
     return (Array.isArray(rows) ? rows : [])
         .filter((row) => Array.isArray(row) && typeof row[0] === 'string' && Number.isFinite(row[valueAt]))
-        .slice(0, RELATED_LIMIT)
+        .slice(0, limit)
         .map((row) => ({
             query: joinQueryWords(row[0]),
             value: row[valueAt],
@@ -219,23 +235,37 @@ export function relatedFrom(payloads, keywords) {
     return keywords.filter((keyword) => byKeyword.has(keyword)).map((keyword) => byKeyword.get(keyword));
 }
 
-/** 走势接口回来了,但每一次都是空的 []。 */
-export function timelineWithheld(entries) {
-    const payloads = payloadsByRpc(entries)[RPC.timeline];
+/**
+ * 没有关键词时,同一个接口给出整个地区的热词(关键词是空字符串),各 50 条。
+ * 「2004 年至今」没有可比的上一段时间,上升一栏的涨幅都是 0,不算上升。
+ * @returns {{ keyword: string, top: { query: string, value: number, change: number }[], rising: { query: string, value: number, change: number }[] } | null}
+ */
+export function hotWordsFrom(payloads) {
+    const item = payloads.flatMap((payload) => (Array.isArray(payload?.[0]) ? payload[0] : [])).filter((row) => row?.[0] === '').pop();
+    if (!item) return null;
+    const rising = relatedItems(item[1], 2, 1, HOT_LIMIT).filter((row) => row.change > 0);
+    const top = relatedItems(item[2], 1, 2, HOT_LIMIT);
+    return rising.length || top.length ? { keyword: '', top, rising } : null;
+}
+
+/** 接口回来了,但每一次都是空的 []:Google 暂时不给数据。 */
+export function withheld(entries, rpcid) {
+    const payloads = payloadsByRpc(entries)[rpcid];
     return payloads.length > 0 && payloads.every((payload) => Array.isArray(payload) && payload.length === 0);
 }
 
-/** 抓到的条目拼成一行结果;走势一个点都没有时返回 null。 */
+/** 抓到的条目拼成一行结果;走势一个点都没有时返回 null。热词只有 related 里的一组,没有走势和地区。 */
 export function trendsRow(query, entries) {
     const byRpc = payloadsByRpc(entries);
+    const head = { keywords: query.keywords, geo: query.geo, time: query.time, property: query.property, url: exploreUrl(query) };
+    if (query.keywords.length === 0) {
+        const words = hotWordsFrom(byRpc[RPC.related]);
+        return words && { ...head, timeline: [], regions: [], related: [words] };
+    }
     const timeline = timelineFrom(byRpc[RPC.timeline], query.keywords);
     if (timeline.length === 0) return null;
     return {
-        keywords: query.keywords,
-        geo: query.geo,
-        time: query.time,
-        property: query.property,
-        url: exploreUrl(query),
+        ...head,
         timeline,
         regions: regionsFrom(byRpc[RPC.regions], query.keywords),
         related: relatedFrom(byRpc[RPC.related], query.keywords),
@@ -261,6 +291,7 @@ export const PAGE_STATE_JS = `(() => {
     tooMany: /\\b429\\b|Too Many Requests/i.test(document.title + ' ' + text),
     // 没登录 Google 时探索页只有「登录即可试用新版"探索"页面」,不请求数据
     signIn: /登录即可试用/.test(text),
+    timeUnsupported: /不支持所选时间段/.test(document.body ? document.body.innerText : ''),
   };
 })()`;
 

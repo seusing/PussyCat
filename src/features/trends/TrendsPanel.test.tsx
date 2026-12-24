@@ -1,8 +1,11 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { HostBridge, RunRequest } from '../../host/types'
+import { useAppStore } from '../../store/appStore'
 import { TrendsPanel } from './TrendsPanel'
 import type { TrendsResult } from './trendsProtocol'
+import type { LoadTrending } from './trending'
+import { dayOf } from './trendsTime'
 import { resetTrendsForTests, useTrends, type TrendsEntry } from './trendsStore'
 
 const chartLib = vi.hoisted(() => {
@@ -45,7 +48,7 @@ function camping(patch: Partial<TrendsResult> = {}): TrendsResult {
   }
 }
 
-function fakeHost() {
+function fakeHost(loadTrending?: LoadTrending) {
   const started: RunRequest[] = []
   const cancelled: string[] = []
   const host: HostBridge = {
@@ -57,7 +60,7 @@ function fakeHost() {
     onOutput: () => () => {},
     onDone: () => () => {},
   }
-  useTrends.getState().bindHost(host)
+  useTrends.getState().bindHost(host, loadTrending)
   return { started, cancelled }
 }
 
@@ -68,15 +71,107 @@ beforeEach(() => {
   vi.clearAllMocks()
   localStorage.clear()
   resetTrendsForTests()
+  useAppStore.setState({ activeModule: 'trends' })
 })
 
-test('还没查过:一句话加「试试「露营」」,点了就查', async () => {
+const homeCard = () => screen.getByRole('region', { name: '热词' })
+const choose = async (label: string, option: string) => {
+  await userEvent.click(screen.getByRole('combobox', { name: label }))
+  await userEvent.click(screen.getByRole('option', { name: option }))
+}
+
+test('首页:美国过去 7 天突然火起来的词,搜得多的在前;换分类就筛,点一个词就查它', async () => {
+  const now = Date.now() / 1000
+  const load = vi.fn(async () => [
+    { term: 'navidad', start: now - 7200, volume: 100_000, growth: 1000, categories: [11] },
+    { term: 'lakers', start: now - 3 * 86_400, volume: 2_000_000, growth: 400, categories: [17] },
+  ])
+  const { started } = fakeHost(load)
+  render(<TrendsPanel />)
+  expect(load).toHaveBeenCalledWith('US', 168)
+  expect(await within(homeCard()).findByRole('button', { name: /^1 lakers 200万\+ \+400% / })).toBeInTheDocument()
+  expect(within(homeCard()).getByRole('button', { name: '2 navidad 10万+ +1,000% 2 小时前' })).toBeInTheDocument()
+  expect(within(homeCard()).getByRole('link', { name: '在 Google 趋势里打开 ↗' })).toHaveAttribute('href', 'https://trends.google.com/trending?geo=US&hours=168&hl=zh-CN')
+
+  await choose('热词分类', '体育')
+  expect(within(homeCard()).queryByText('navidad')).not.toBeInTheDocument()
+  await userEvent.click(within(homeCard()).getByRole('button', { name: /lakers/ }))
+  expect(started[0].argv).toEqual(['google-trends', 'explore', 'lakers', '--geo', 'US', '--time', 'now 7-d', '-f', 'json'])
+  expect(screen.getByLabelText('关键词')).toHaveValue('lakers')
+})
+
+test('首页取不到榜:说明原因,点重试再取', async () => {
+  const load = vi.fn().mockRejectedValueOnce(new Error('连不上 Google 趋势，检查网络或代理后重试')).mockResolvedValue([])
+  fakeHost(load)
+  render(<TrendsPanel />)
+  expect(await screen.findByRole('alert')).toHaveTextContent('连不上 Google 趋势，检查网络或代理后重试')
+  await userEvent.click(screen.getByRole('button', { name: '重试' }))
+  expect(await screen.findByText('这段时间没有热词')).toBeInTheDocument()
+})
+
+test('首页选更长的时间:点「查询」才开 Chrome,查完列出上升和热门;点一个词用同样的地区和时间查', async () => {
+  const { started } = fakeHost(async () => [])
+  render(<TrendsPanel />)
+  await choose('热词时间', '过去 30 天')
+  expect(started).toHaveLength(0)
+  expect(screen.queryByRole('combobox', { name: '热词分类' })).not.toBeInTheDocument()
+  await userEvent.click(within(screen.getByRole('status', { name: '过去 30 天的热词要打开 Chrome 查' })).getByRole('button', { name: '查询' }))
+  expect(started[0].argv).toEqual(['google-trends', 'explore', '--geo', 'US', '--time', 'today 1-m', '-f', 'json'])
+  act(() => useTrends.getState().handleDone({
+    runId: started[0].runId, at: Date.UTC(2026, 11, 24), outcome: 'success',
+    result: [{ url: 'https://trends.google.com/explore', related: [{ keyword: '', top: [{ query: 'weather', value: 100, change: 10 }], rising: [{ query: 'michael caine', value: 2, change: 2050 }] }] }],
+  }))
+  expect(within(homeCard()).getByRole('button', { name: 'weather 100' })).toBeInTheDocument()
+  await userEvent.click(within(homeCard()).getByRole('button', { name: 'michael caine +2,050%' }))
+  expect(started[1].argv).toEqual(['google-trends', 'explore', 'michael caine', '--geo', 'US', '--time', 'today 1-m', '-f', 'json'])
+})
+
+test('首页自定义日期:最近几天的从 7 天的榜里按开始时间筛;换成全球就说没有', async () => {
+  const today = new Date()
+  const noon = (daysAgo: number) => new Date(today.getFullYear(), today.getMonth(), today.getDate() - daysAgo, 12).getTime() / 1000
+  const word = (term: string, daysAgo: number) => ({ term, start: noon(daysAgo), volume: 1000, growth: 100, categories: [4] })
+  const load = vi.fn(async () => [word('三天前', 3), word('两天前', 2), word('五天前', 5)])
+  fakeHost(load)
+  useTrends.getState().setHome({ time: `${dayOf(new Date(noon(3) * 1000))} ${dayOf(new Date(noon(2) * 1000))}` })
+  render(<TrendsPanel />)
+  expect(await within(homeCard()).findByText('两天前')).toBeInTheDocument()
+  expect(within(homeCard()).getByText('三天前')).toBeInTheDocument()
+  expect(within(homeCard()).queryByText('五天前')).not.toBeInTheDocument()
+  expect(load).toHaveBeenCalledWith('US', 168)
+
+  await choose('热词地区', '全球')
+  expect(homeCard()).toHaveTextContent('这个地区没有最近几天的热词，换成过去 7 天或更早的时间')
+})
+
+test('首页换成没有短时间榜的地区:过去 24 小时改成过去 7 天', async () => {
+  fakeHost(async () => [])
+  useTrends.getState().setHome({ time: 'now 1-d' })
+  render(<TrendsPanel />)
+  await choose('热词地区', '全球')
+  expect(useTrends.getState().home).toMatchObject({ geo: '', time: 'now 7-d' })
+  expect(screen.getByRole('status', { name: '过去 7 天的热词要打开 Chrome 查' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('combobox', { name: '热词时间' }))
+  expect(screen.queryByRole('option', { name: '过去 24 小时' })).not.toBeInTheDocument()
+})
+
+test('看过结果后点「热词」回首页', async () => {
+  fakeHost(async () => [])
+  seed(entry('a', camping()))
+  render(<TrendsPanel />)
+  expect(screen.queryByRole('region', { name: '热词' })).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: '热词' }))
+  expect(homeCard()).toBeInTheDocument()
+  expect(screen.queryByRole('list', { name: '结论' })).not.toBeInTheDocument()
+})
+
+test('查关键词选自定义日期:旁边选起止日期,结束日不会早于起始日', async () => {
   const { started } = fakeHost()
   render(<TrendsPanel />)
-  expect(screen.getByRole('status', { name: '输入一个词，看它在 Google 上的搜索热度' })).toBeInTheDocument()
-  await userEvent.click(screen.getByTestId('trends-example'))
-  expect(started[0].argv).toEqual(['google-trends', 'explore', '露营', '-f', 'json'])
-  expect(screen.getByLabelText('关键词')).toHaveValue('露营')
+  await choose('时间范围', '自定义')
+  fireEvent.change(screen.getByLabelText('开始日期'), { target: { value: '2025-11-01' } })
+  fireEvent.change(screen.getByLabelText('结束日期'), { target: { value: '2025-10-20' } })
+  await userEvent.type(screen.getByLabelText('关键词'), '露营{Enter}')
+  expect(started[0].argv).toEqual(['google-trends', 'explore', '露营', '--time', '2025-10-20 2025-10-20', '-f', 'json'])
 })
 
 test('回车就查;多个词用逗号隔开,超过 5 个先提示不查', async () => {

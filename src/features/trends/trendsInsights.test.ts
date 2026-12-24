@@ -1,5 +1,6 @@
 import { trendsInsights } from './trendsInsights'
-import type { TrendsPoint, TrendsRelated, TrendsRegion, TrendsResult, TrendsTime } from './trendsProtocol'
+import type { TrendsPoint, TrendsRelated, TrendsRegion, TrendsResult } from './trendsProtocol'
+import type { TrendsTime } from './trendsTime'
 
 const DAY = 86_400
 
@@ -63,6 +64,21 @@ describe('一个词的走势:最近一段和紧挨着的前一段比', () => {
       .toContain('「露营」在跌：最近 30 天比前 30 天 −20%')
     expect(texts(result(['露营'], 'today 12-m', every(Date.UTC(2025, 11, 7) / 1000, 7, [...repeat(26, [20]), ...repeat(13, [20]), ...repeat(13, [10]), [5]]))))
       .toContain('「露营」在跌：最近 3 个月比前 3 个月 −50%')
+  })
+
+  it('一周以内按小时比;自定义的一段早就结束了,说「最后」', () => {
+    const start = Date.UTC(2026, 11, 17) / 1000
+    expect(texts(result(['露营'], 'now 7-d', every(start, 1 / 24, [...repeat(144, [30]), ...repeat(24, [60]), [5]]))))
+      .toContain('「露营」在涨：最近 24 小时比前 24 小时 +100%')
+    expect(texts(result(['露营'], 'now 1-H', every(start, 1 / 1440, [...repeat(45, [40]), ...repeat(15, [20]), [5]]))))
+      .toContain('「露营」在跌：最近 15 分钟比前 15 分钟 −50%')
+    expect(texts(result(['露营'], '2025-11-01 2025-11-30', every(Date.UTC(2025, 10, 1) / 1000, 1, [...repeat(16, [30]), ...repeat(7, [40]), ...repeat(7, [60]), [5]]))))
+      .toContain('「露营」在涨：最后 7 天比前 7 天 +50%')
+  })
+
+  it('自定义只有几天、一天一个点:不拿一两天比', () => {
+    expect(texts(result(['露营'], '2025-11-01 2025-11-08', every(Date.UTC(2025, 10, 1) / 1000, 1, [...repeat(7, [30]), [60]]))).join('\n'))
+      .not.toMatch(/在涨|在跌|平稳/)
   })
 
   it('没统计完的最后一个点不参与', () => {

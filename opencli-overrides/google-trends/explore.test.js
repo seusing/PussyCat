@@ -5,10 +5,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { ArgumentError, AuthRequiredError, CliError, CommandExecutionError } from '@jackwener/opencli/errors';
 import {
     CAPTURE_UNSUPPORTED, HOME_URL, NEEDS_SIGN_IN, NO_DATA_FROM_PAGE, PAGE_STATE_JS, PAGE_UNREACHABLE, PROGRESS, RATE_LIMITED, RESOURCE_BUFFER_SIZE,
-    REVEAL_RELATED_JS, RPC, WINDOW_HIDDEN,
-    exploreTrends, exploreUrl, joinQueryWords, normalizeQuery, payloadsByRpc, regionsFrom, relatedFrom, splitKeywords, timelineFrom, trendsRow,
+    REVEAL_RELATED_JS, RPC, TIME_UNSUPPORTED, WINDOW_HIDDEN,
+    exploreTrends, exploreUrl, hotWordsFrom, isTime, joinQueryWords, normalizeQuery, payloadsByRpc, regionsFrom, relatedFrom, splitKeywords, timelineFrom, trendsRow,
 } from './explore.js';
-import { TRENDS_PROGRESS, parseTrendsResult } from '../../src/features/trends/trendsProtocol';
+import { TRENDS_PROGRESS, parseHotWords, parseTrendsResult } from '../../src/features/trends/trendsProtocol';
 
 // 2026-12-09 在真实 Chrome 里抓到的响应(hl=zh-CN)
 const samples = JSON.parse(readFileSync(new URL('./samples.test.json', import.meta.url), 'utf8'));
@@ -19,8 +19,8 @@ const entry = (rpcid, body) => ({
 });
 const entriesOf = (sample) => [
     entry('UZBRtc', ")]}'\n\n20\n[[\"wrb.fr\",\"UZBRtc\",\"[\\\"{}\\\"]\"]]\n"),
-    ...sample.timeline.map((body) => entry(RPC.timeline, body)),
-    ...sample.regions.map((body) => entry(RPC.regions, body)),
+    ...(sample.timeline ?? []).map((body) => entry(RPC.timeline, body)),
+    ...(sample.regions ?? []).map((body) => entry(RPC.regions, body)),
     ...(sample.related ?? []).map((body) => entry(RPC.related, body)),
 ];
 const day = (time) => new Date(time * 1000).toISOString().slice(0, 10);
@@ -31,12 +31,22 @@ describe('normalizeQuery / exploreUrl', () => {
         expect(normalizeQuery({ keywords: '露营' })).toEqual({ keywords: ['露营'], geo: '', time: 'today 5-y', property: 'web' });
     });
 
-    it('超过 5 个词、空词、地区和时间不合法时报参数错误', () => {
+    it('超过 5 个词、地区和时间不合法时报参数错误', () => {
         expect(() => normalizeQuery({ keywords: 'a,b,c,d,e,f' })).toThrow(ArgumentError);
-        expect(() => normalizeQuery({ keywords: ' , ' })).toThrow(ArgumentError);
         expect(() => normalizeQuery({ keywords: 'a', geo: 'Japan' })).toThrow(ArgumentError);
-        expect(() => normalizeQuery({ keywords: 'a', time: 'now 7-d' })).toThrow(ArgumentError);
+        expect(() => normalizeQuery({ keywords: 'a', time: 'today 7-d' })).toThrow(ArgumentError);
         expect(() => normalizeQuery({ keywords: 'a', property: 'shopping' })).toThrow(ArgumentError);
+    });
+
+    it('时间:预设的几档,或两个日期;日期要存在、先后不颠倒、不早于 2004 年', () => {
+        for (const time of ['now 1-H', 'now 7-d', 'all', '2026-11-01 2026-11-30', '2026-12-10 2026-12-10', '2004-01-01 2004-12-31']) expect(isTime(time), time).toBe(true);
+        for (const time of ['', 'now 48-H', '2026-11-30 2026-11-01', '2026-02-30 2026-03-01', '2003-12-31 2004-02-01', '2026-11-01']) expect(isTime(time), time).toBe(false);
+    });
+
+    it('关键词留空是查热词,网址里不带 q', () => {
+        const query = normalizeQuery({ geo: 'US', time: '2026-11-01 2026-11-30' });
+        expect(query.keywords).toEqual([]);
+        expect(exploreUrl(query)).toBe('https://trends.google.com/explore?date=2026-11-01%202026-11-30&geo=US&hl=zh-CN');
     });
 
     it('网址和试通时用的一样:词逐个编码、逗号相连;全球不带 geo,网页搜索不带 gprop', () => {
@@ -105,6 +115,23 @@ describe('解析抓到的响应', () => {
         expect(trendsRow(query, entriesOf({ ...samples.empty, related: [] }))).toBeNull();
     });
 
+    it('热词:上升和热门各 50 条,只有 related 里关键词为空的一组', () => {
+        const query = normalizeQuery(samples.hot1mUs.query);
+        const row = trendsRow(query, entriesOf(samples.hot1mUs));
+        expect(row).toMatchObject({ keywords: [], geo: 'US', time: 'today 1-m', timeline: [], regions: [] });
+        const [words] = row.related;
+        expect(words.rising).toHaveLength(50);
+        expect(words.top).toHaveLength(50);
+        expect(words.rising[0]).toEqual({ query: 'michael caine', change: 2050, value: 2 });
+        expect(words.top[0]).toEqual({ query: 'weather', value: 100, change: 10 });
+        expect(trendsRow(query, entriesOf({ related: samples.empty.timeline.map((body) => body.replaceAll(RPC.timeline, RPC.related)) }))).toBeNull();
+    });
+
+    it('2004 年至今没有可比的上一段时间:涨幅是 0 的不算上升', () => {
+        expect(hotWordsFrom([[[['', [['facebook', 0, 100], ['google', 0, 68]], [['facebook', 100, 0], ['google', 68, 0]]]]]]))
+            .toEqual({ keyword: '', rising: [], top: [{ query: 'facebook', value: 100, change: 0 }, { query: 'google', value: 68, change: 0 }] });
+    });
+
     it('「Google 趋势」页认得命令上报的进度', () => {
         expect(PROGRESS).toEqual(TRENDS_PROGRESS);
     });
@@ -114,6 +141,8 @@ describe('解析抓到的响应', () => {
             const row = trendsRow(normalizeQuery(sample.query), entriesOf(sample));
             expect(parseTrendsResult([row])).toEqual(row);
         }
+        const hot = trendsRow(normalizeQuery(samples.hot1mUs.query), entriesOf(samples.hot1mUs));
+        expect(parseHotWords([hot])).toEqual({ url: hot.url, rising: hot.related[0].rising, top: hot.related[0].top });
     });
 });
 
@@ -311,6 +340,39 @@ describe('exploreTrends', () => {
     it('页面一直没取走势:到时间报页面没有给出数据', async () => {
         const { page, deps } = fakePage({ states: [shown([RPC.regions])] });
         await expect(exploreTrends(page, { keywords: '露营', timeout: 20 }, deps)).rejects.toThrow(NO_DATA_FROM_PAGE);
+    });
+
+    it('查热词:没有走势和地区可等,滚到「用户搜索的内容」,那一块到了就读出来', async () => {
+        const { page, deps } = fakePage({
+            states: [shown([]), ...Array(20).fill(shown([])), shown([RPC.related])],
+            entries: entriesOf(samples.hot1mUs),
+        });
+        const [row] = await exploreTrends(page, { geo: 'US', time: 'today 1-m' }, deps);
+        expect(page.goto).toHaveBeenCalledWith('https://trends.google.com/explore?date=today%201-m&geo=US&hl=zh-CN', { waitUntil: 'none' });
+        expect(page.evaluate).toHaveBeenCalledWith(REVEAL_RELATED_JS);
+        expect(row.related[0].rising[0].query).toBe('michael caine');
+    });
+
+    it('查热词:窗口被挡住时提示,露出来后照常取到', async () => {
+        const hidden = shown([], { hidden: true });
+        const { page, deps } = fakePage({ states: [hidden, hidden, shown([]), shown([RPC.related])], entries: entriesOf(samples.hot1mUs) });
+        const [row] = await exploreTrends(page, { geo: 'US', time: 'today 1-m' }, deps);
+        expect(row.related[0].top).toHaveLength(50);
+        expect(deps.progress.mock.calls).toEqual([[PROGRESS.hidden], [PROGRESS.visible]]);
+    });
+
+    it('查热词:页面说不支持所选时间段就马上报;接口回的是空的 [] 就报查得太频繁', async () => {
+        const recent = fakePage({ states: [shown([]), shown([], { timeUnsupported: true })] });
+        await expect(exploreTrends(recent.page, { time: 'now 1-d' }, recent.deps)).rejects.toThrow(TIME_UNSUPPORTED);
+        // 查关键词时页面底部的相关搜索也会这么说,不影响走势和地区
+        const word = fakePage({ states: [shown([RPC.timeline, RPC.regions, RPC.related], { timeUnsupported: true })], entries: entriesOf(samples.single5y) });
+        await expect(exploreTrends(word.page, { keywords: '露营' }, word.deps)).resolves.toHaveLength(1);
+
+        const limited = fakePage({
+            states: [shown([RPC.related])],
+            entries: entriesOf({ related: samples.empty.timeline.map((body) => body.replaceAll(RPC.timeline, RPC.related)) }),
+        });
+        await expect(exploreTrends(limited.page, { time: 'today 1-m' }, limited.deps)).rejects.toThrow(RATE_LIMITED);
     });
 
     it('扩展不支持抓包时直接报错,不打开页面', async () => {

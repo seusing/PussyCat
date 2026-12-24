@@ -84,6 +84,69 @@
   color: var(--color-fg);
 }
 
+/* —— 自定义日期 —— */
+.trends-dates { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px; color: var(--color-fg-dim); font-size: 13px; }
+.trends-date {
+  height: 36px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  outline: none;
+  background: var(--color-canvas);
+  color: var(--color-fg);
+  color-scheme: dark;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 13px;
+}
+.trends-date:focus-visible { border-color: var(--color-accent); }
+
+/* —— 首页:热词 —— */
+.trends-home { display: flex; flex-direction: column; }
+.trends-home-header { flex-wrap: wrap; gap: 8px 14px; }
+.trends-home-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-left: auto; }
+.trends-home[aria-busy='true'] .trends-hot,
+.trends-home[aria-busy='true'] .trends-related-group { opacity: .45; pointer-events: none; }
+.trends-home-ask { margin-block: 40px; }
+.trends-hot { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.trends-hot-row {
+  display: grid;
+  width: 100%;
+  align-items: baseline;
+  grid-template-columns: 3.5ch minmax(0, 1fr) 8ch 8ch 11ch;
+  gap: 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-fg-dim);
+  padding: 5px 6px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  transition: background-color 150ms ease;
+}
+button.trends-hot-row:hover { background: var(--color-hover); }
+.trends-hot-head { color: var(--color-placeholder); padding-block: 0 4px; }
+.trends-hot-rank { color: var(--color-placeholder); }
+.trends-hot-term { overflow: hidden; color: var(--color-fg); font-size: 13px; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.trends-home .trends-more { align-self: flex-start; }
+.trends-home-footer { margin-top: 10px; }
+.trends-home-footer > span { display: inline-flex; align-items: center; gap: 4px; }
+.trends-refresh {
+  display: inline-flex;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  padding: 4px;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.trends-refresh:hover:not(:disabled) { background: var(--color-hover); color: var(--color-fg); }
+.trends-refresh[data-spinning] svg { animation: trends-spin 900ms linear infinite; }
+@keyframes trends-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .trends-refresh[data-spinning] svg { animation: none; }
+}
+
 /* —— 状态 —— */
 .trends-status { display: flex; align-items: center; gap: 8px; color: var(--color-fg-dim); font-size: 13px; }
 .trends-failure {
@@ -110,7 +173,6 @@
 }
 .trends-failure button:hover { background: var(--color-hover); }
 .trends-failure-detail { margin: 0; white-space: pre-wrap; word-break: break-word; }
-.trends-empty { margin-top: 12vh; }
 
 /* —— 结果 —— */
 .trends-result { display: flex; flex-direction: column; gap: 14px; transition: opacity 200ms ease; }
@@ -271,4 +333,7 @@
   .trends-input { flex-basis: 100%; }
   .trends-select { min-width: 0; flex: 1 1 0; }
   .trends-related-columns { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .trends-home-controls { width: 100%; margin-left: 0; }
+  .trends-hot-row { grid-template-columns: 3ch minmax(0, 1fr) 7ch 9ch; gap: 8px; }
+  .trends-hot-row > :nth-child(4) { display: none; }
 }

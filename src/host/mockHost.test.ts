@@ -1,4 +1,4 @@
-import { parseTrendsResult } from '../features/trends/trendsProtocol'
+import { parseHotWords, parseTrendsResult } from '../features/trends/trendsProtocol'
 import { createMockHost } from './mockHost'
 import type { HostBridge, OutputEvent, DoneEvent } from './types'
 
@@ -118,4 +118,14 @@ test('演示的 Google 趋势查询:按参数给一份「Google 趋势」页认�
   expect(result?.timeline).toHaveLength(53)
   expect(result?.timeline.at(-1)?.partial).toBe(true)
   expect(result?.regions.every((region) => region.values.reduce((sum, share) => sum + share, 0) === 100)).toBe(true)
+})
+
+test('演示的 Google 趋势:没有关键词时给热词', async () => {
+  const host = createMockHost()
+  const { dones } = collect(host)
+  await host.startCommand({ runId: 'trends:1', commandKey: 'google-trends/explore', argv: ['google-trends', 'explore', '--geo', 'US', '--time', 'today 1-m', '-f', 'json'] })
+  await vi.runAllTimersAsync()
+  const words = parseHotWords(dones[0].result)
+  expect(words?.demo).toBe(true)
+  expect(words?.rising.length).toBeGreaterThan(10)
 })

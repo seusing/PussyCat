@@ -1,46 +1,46 @@
-import { useMemo, useRef, useState } from 'react'
-import { Search, Square, TrendingUp } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Search, Square } from 'lucide-react'
 import { InlineLoader } from 'generative-loaders'
-import { EmptyState } from '../../components/EmptyState'
 import { GlassSelect } from '../../components/GlassMenu'
 import { InfoTip } from '../../components/InfoTip'
 import { TrendsChart, TrendsTable, keyStyle } from './TrendsChart'
-import { formatRise } from './trendsFormat'
+import { TrendsHome } from './TrendsHome'
+import { TrendsRelatedGroup } from './TrendsRelatedGroup'
+import { TrendsTimeSelect } from './TrendsTimeSelect'
+import { momentLabel } from './trendsFormat'
 import { trendsInsights } from './trendsInsights'
 import {
-  DEFAULT_PROPERTY, DEFAULT_TIME, GEO_OPTIONS, MAX_KEYWORDS, PROPERTY_OPTIONS, TIME_OPTIONS,
+  DEFAULT_PROPERTY, GEO_OPTIONS, MAX_KEYWORDS, PROPERTY_OPTIONS,
   parseKeywords, queryLabel,
-  type TrendsProperty, type TrendsQuery, type TrendsRelated, type TrendsResult, type TrendsTime,
+  type TrendsProperty, type TrendsQuery, type TrendsResult,
 } from './trendsProtocol'
 import { selectShown, useTrends, type TrendsEntry } from './trendsStore'
+import { DEFAULT_TIME, TIME_OPTIONS, type TrendsTime } from './trendsTime'
 import './TrendsPanel.css'
 
 // 地区和相关搜索先列这么多条,其余点「全部」展开
 const LIST_LIMIT = 10
 // 比较多个词时,横条里占到这个比例以上才把百分比写在条里
 const SEGMENT_LABEL_MIN = 12
-const EXAMPLE_WORD = '露营'
 
 const joinKeywords = (keywords: string[]) => keywords.join('，')
 
-function queriedAt(at: number): string {
-  const date = new Date(at)
-  const clock = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
-  return `${date.getMonth() + 1}月${date.getDate()}日 ${clock}`
-}
-
-/** 「Google 趋势」页:输入关键词查 Google 趋势,给出按规则算的结论、热度曲线、地区和相关搜索。 */
+/** 「Google 趋势」页:首页是热词;输入关键词查 Google 趋势,给出按规则算的结论、热度曲线、地区和相关搜索。 */
 export function TrendsPanel() {
   const recent = useTrends((state) => state.recent)
   const shown = useTrends(selectShown)
   const running = useTrends((state) => state.running)
   const failure = useTrends((state) => state.failure)
   const inputRef = useRef<HTMLInputElement>(null)
+  const pageRef = useRef<HTMLDivElement>(null)
   const [text, setText] = useState(() => joinKeywords(shown?.result.keywords ?? []))
   const [geo, setGeo] = useState(() => shown?.result.geo ?? '')
   const [time, setTime] = useState<TrendsTime>(() => shown?.result.time ?? DEFAULT_TIME)
   const [property, setProperty] = useState<TrendsProperty>(() => shown?.result.property ?? DEFAULT_PROPERTY)
   const [notice, setNotice] = useState('')
+
+  // 首页的榜很长,在下面点了一个词,结果出来要从头看
+  useEffect(() => { pageRef.current?.scrollTo?.({ top: 0 }) }, [shown?.id])
 
   const fillForm = (query: TrendsQuery) => {
     setText(joinKeywords(query.keywords))
@@ -74,9 +74,13 @@ export function TrendsPanel() {
     fillForm(entry.result)
     useTrends.getState().show(entry.id)
   }
+  const retry = (query: TrendsQuery) => {
+    if (query.keywords.length > 0) runQuery(query)
+    else useTrends.getState().run(query)
+  }
 
   return (
-    <div className="trends-page" data-testid="trends-panel">
+    <div ref={pageRef} className="trends-page" data-testid="trends-panel">
       <div className="trends-column">
         <form
           className="trends-query"
@@ -97,7 +101,7 @@ export function TrendsPanel() {
             }}
           />
           <GlassSelect className="trends-select" aria-label="地区" value={geo} onChange={setGeo} options={GEO_OPTIONS} />
-          <GlassSelect className="trends-select" aria-label="时间范围" value={time} onChange={(value) => setTime(value as TrendsTime)} options={TIME_OPTIONS} />
+          <TrendsTimeSelect label="时间范围" value={time} options={TIME_OPTIONS} onChange={setTime} />
           <GlassSelect className="trends-select" aria-label="搜索类型" value={property} onChange={(value) => setProperty(value as TrendsProperty)} options={PROPERTY_OPTIONS} />
           <button type="submit" className="trends-submit" data-running={running ? 'true' : undefined}>
             {running ? <Square size={14} aria-hidden="true" /> : <Search size={15} aria-hidden="true" />}
@@ -107,16 +111,19 @@ export function TrendsPanel() {
         {notice && <p className="trends-notice" role="alert">{notice}</p>}
 
         {recent.length > 0 && (
-          <div className="trends-recent" role="group" aria-label="最近">
-            <span className="trends-recent-label">最近</span>
-            {recent.map((entry) => {
-              const label = queryLabel(entry.result)
-              return (
-                <button key={entry.id} type="button" className="trends-chip" aria-pressed={entry.id === shown?.id} title={label} onClick={() => openRecent(entry)}>
-                  {label}
-                </button>
-              )
-            })}
+          <div className="trends-recent">
+            <button type="button" className="trends-chip" aria-pressed={!shown} onClick={() => useTrends.getState().showHome()}>热词</button>
+            <div className="trends-recent" role="group" aria-label="最近">
+              <span className="trends-recent-label">最近</span>
+              {recent.map((entry) => {
+                const label = queryLabel(entry.result)
+                return (
+                  <button key={entry.id} type="button" className="trends-chip" aria-pressed={entry.id === shown?.id} title={label} onClick={() => openRecent(entry)}>
+                    {label}
+                  </button>
+                )
+              })}
+            </div>
           </div>
         )}
 
@@ -132,7 +139,7 @@ export function TrendsPanel() {
               {failure.text}
               {failure.detail && <InfoTip label="详细信息"><p className="trends-failure-detail">{failure.detail}</p></InfoTip>}
             </span>
-            <button type="button" onClick={() => runQuery(failure.query)}>重试</button>
+            <button type="button" onClick={() => retry(failure.query)}>重试</button>
           </div>
         )}
 
@@ -145,18 +152,7 @@ export function TrendsPanel() {
               onSearch={(word) => runQuery({ keywords: [word], geo: shown.result.geo, time: shown.result.time, property: shown.result.property })}
             />
           )
-          : !running && !failure && (
-            <EmptyState
-              className="trends-empty"
-              title="输入一个词，看它在 Google 上的搜索热度"
-              icon={<TrendingUp size={22} />}
-              action={{
-                label: `试试「${EXAMPLE_WORD}」`,
-                testId: 'trends-example',
-                onClick: () => runQuery({ keywords: [EXAMPLE_WORD], geo: '', time: DEFAULT_TIME, property: DEFAULT_PROPERTY }),
-              }}
-            />
-          )}
+          : <TrendsHome onSearch={runQuery} />}
       </div>
     </div>
   )
@@ -205,7 +201,7 @@ function TrendsResultView({ entry, busy, onSearch }: { entry: TrendsEntry; busy:
       <TrendsRelatedSection result={result} onSearch={onSearch} />
 
       <footer className="trends-footer">
-        <span>{result.demo ? '演示数据' : `数据来自 Google 趋势 · ${queriedAt(entry.at)} 查询`}</span>
+        <span>{result.demo ? '演示数据' : `数据来自 Google 趋势 · ${momentLabel(entry.at)} 查询`}</span>
         <a href={result.url} target="_blank" rel="noreferrer">在 Google 趋势里打开 ↗</a>
       </footer>
     </div>
@@ -283,45 +279,7 @@ function TrendsRelatedSection({ result, onSearch }: { result: TrendsResult; onSe
       </header>
       {groups.length === 0
         ? <p className="trends-muted">搜的人太少，没有相关搜索</p>
-        : groups.map(({ group, index }) => <RelatedGroup key={group.keyword} group={group} index={index} showTitle={multi} onSearch={onSearch} />)}
+        : groups.map(({ group, index }) => <TrendsRelatedGroup key={group.keyword} group={group} limit={LIST_LIMIT} titleIndex={multi ? index : undefined} onSearch={onSearch} />)}
     </section>
-  )
-}
-
-function RelatedGroup({ group, index, showTitle, onSearch }: { group: TrendsRelated; index: number; showTitle: boolean; onSearch: (word: string) => void }) {
-  const [expanded, setExpanded] = useState(false)
-  const longest = Math.max(group.rising.length, group.top.length)
-  const column = (label: string, items: TrendsRelated['rising'], valueOf: (item: TrendsRelated['rising'][number]) => string) => (
-    <div className="trends-related-column">
-      <h3>{label}</h3>
-      {items.length === 0
-        ? <p className="trends-muted">没有</p>
-        : (
-          <ol>
-            {(expanded ? items : items.slice(0, LIST_LIMIT)).map((item, position) => (
-              <li key={`${position}-${item.query}`}>
-                <button type="button" className="trends-related-item" title={`用「${item.query}」查`} onClick={() => onSearch(item.query)}>
-                  <span className="trends-related-query">{item.query}</span>
-                  <span className="trends-related-value">{valueOf(item)}</span>
-                </button>
-              </li>
-            ))}
-          </ol>
-        )}
-    </div>
-  )
-  return (
-    <div className="trends-related-group">
-      {showTitle && <h3 className="trends-related-title"><i className="trends-line-key" style={keyStyle(index)} aria-hidden="true" />{group.keyword}</h3>}
-      <div className="trends-related-columns">
-        {column('上升', group.rising, (item) => formatRise(item.change))}
-        {column('热门', group.top, (item) => String(item.value))}
-      </div>
-      {longest > LIST_LIMIT && (
-        <button type="button" className="trends-more" onClick={() => setExpanded(!expanded)}>
-          {expanded ? '收起' : `全部 ${longest} 条`}
-        </button>
-      )}
-    </div>
   )
 }

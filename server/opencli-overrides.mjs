@@ -199,9 +199,9 @@ const NEW_ENTRIES = [
       strategy: 'cookie',
       browser: true,
       args: [
-        { name: 'keywords', type: 'str', required: true, positional: true, help: 'Up to 5 search terms, comma-separated' },
+        { name: 'keywords', type: 'str', required: false, positional: true, help: 'Up to 5 search terms, comma-separated; empty lists the top and rising searches' },
         { name: 'geo', type: 'string', default: '', required: false, help: 'Country code such as US; empty means worldwide' },
-        { name: 'time', type: 'string', default: 'today 5-y', required: false, choices: ['today 1-m', 'today 3-m', 'today 12-m', 'today 5-y', 'all'], help: 'Time range' },
+        { name: 'time', type: 'string', default: 'today 5-y', required: false, help: 'Time range: now 1-H, now 4-H, now 1-d, now 7-d, today 1-m, today 3-m, today 12-m, today 5-y, all, or two dates such as "2026-11-01 2026-11-30"' },
         { name: 'property', type: 'string', default: 'web', required: false, choices: ['web', 'youtube', 'news', 'images', 'froogle'], help: 'Search type' },
         { name: 'timeout', type: 'int', default: 90, required: false, help: 'Seconds to wait for the page (max 120)' },
       ],

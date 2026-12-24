@@ -1,19 +1,37 @@
 import { formatPercent, formatRise, granularityOf, pointLabel, type Granularity } from './trendsFormat'
-import type { TrendsPoint, TrendsResult, TrendsTime } from './trendsProtocol'
+import type { TrendsPoint, TrendsResult } from './trendsProtocol'
+import { dayOf, dayRange } from './trendsTime'
 
 /** 结论里的一行;keyword 是这一行说的是第几个词(比较多个词时在行首标上它的颜色)。 */
 export type TrendsInsight = { id: string; text: string; keyword?: number }
 
 type Span = { days?: number; months?: number; label: string }
 
-// 走势:最近一段的平均值和紧挨着的前一段比,按时间长度取
-const TREND_SPAN: Record<TrendsTime, Span> = {
-  'today 1-m': { days: 7, label: '7 天' },
-  'today 3-m': { days: 30, label: '30 天' },
-  'today 12-m': { months: 3, label: '3 个月' },
-  'today 5-y': { months: 12, label: '12 个月' },
-  all: { months: 12, label: '12 个月' },
+// 走势:最近一段的平均值和紧挨着的前一段比,按整条走势有多少天取
+const TREND_SPANS: ReadonlyArray<{ within: number; span: Span }> = [
+  { within: 1 / 8, span: { days: 1 / 96, label: '15 分钟' } },
+  { within: 1 / 2, span: { days: 1 / 24, label: '1 小时' } },
+  { within: 3, span: { days: 1 / 4, label: '6 小时' } },
+  { within: 14, span: { days: 1, label: '24 小时' } },
+  { within: 60, span: { days: 7, label: '7 天' } },
+  { within: 200, span: { days: 30, label: '30 天' } },
+  { within: 700, span: { months: 3, label: '3 个月' } },
+  { within: Infinity, span: { months: 12, label: '12 个月' } },
+]
+
+/** 一天一个点的走势至少拿 7 天比:只比一两个点,高低多半是星期几不同。 */
+function spanOf(points: TrendsPoint[]): Span {
+  const days = (points[points.length - 1].end - points[0].time) / 86_400
+  const length = granularityOf(points) === 'time' ? days : Math.max(days, 15)
+  return TREND_SPANS.find((item) => length <= item.within)!.span
 }
+
+/** 自定义的一段早就结束了时,说「最后」而不是「最近」。 */
+function latestWord(result: TrendsResult): string {
+  const range = dayRange(result.time)
+  return !range || range.end === dayOf(new Date()) ? '最近' : '最后'
+}
+
 const RISING = 0.2
 // 平均热度低于 1 算几乎没人搜(热度是 0–100 的整数)
 const QUIET = 1
@@ -58,14 +76,14 @@ function trendOf(points: TrendsPoint[], index: number, span: Span): Trend | null
   return { kind: change >= RISING ? 'up' : change <= -RISING ? 'down' : 'flat', change }
 }
 
-function trendText(word: string, trend: Trend, span: Span): string {
-  const compare = `最近 ${span.label}比前 ${span.label}`
+function trendText(word: string, trend: Trend, span: Span, latest: string): string {
+  const compare = `${latest} ${span.label}比前 ${span.label}`
   switch (trend.kind) {
     case 'up': return `「${word}」在涨：${compare} ${formatPercent(trend.change)}`
     case 'down': return `「${word}」在跌：${compare} ${formatPercent(trend.change)}`
     case 'flat': return `「${word}」平稳：${compare} ${formatPercent(trend.change)}`
     case 'new': return `「${word}」是新出现的：前 ${span.label}几乎没人搜`
-    case 'quiet': return `「${word}」最近 ${span.label}几乎没人搜`
+    case 'quiet': return `「${word}」${latest} ${span.label}几乎没人搜`
   }
 }
 
@@ -114,13 +132,14 @@ function wordInsights(word: string, index: number, points: TrendsPoint[], result
     return [{ id: id('none'), keyword: index, text: `「${word}」搜的人太少，Google 没有数据` }]
   }
   const lines: TrendsInsight[] = []
-  const span = TREND_SPAN[result.time]
+  const span = spanOf(points)
+  const latest = latestWord(result)
   const trend = trendOf(points, index, span)
-  if (trend) lines.push({ id: id('trend'), keyword: index, text: trendText(word, trend, span) })
+  if (trend) lines.push({ id: id('trend'), keyword: index, text: trendText(word, trend, span, latest) })
   if (!single) return lines
 
   let saidWhen = false
-  const season = result.time === 'today 5-y' || result.time === 'all' ? seasonOf(points, index) : null
+  const season = granularity === 'month' ? seasonOf(points, index) : null
   if (season !== null) {
     lines.push({ id: id('season'), keyword: index, text: `「${word}」每年 ${season + 1} 月前后最热` })
     saidWhen = true
@@ -130,7 +149,7 @@ function wordInsights(word: string, index: number, points: TrendsPoint[], result
     const when = pointLabel(points[spike.at], granularity)
     lines.push({
       id: id('spike'), keyword: index,
-      text: spike.recent ? `「${word}」最近突然冲高（${when}）` : `「${word}」${when}突然冲高，很快回落`,
+      text: spike.recent ? `「${word}」${latest}突然冲高（${when}）` : `「${word}」${when}突然冲高，很快回落`,
     })
     saidWhen = true
   }
@@ -145,7 +164,7 @@ function wordInsights(word: string, index: number, points: TrendsPoint[], result
 const formatRatio = (ratio: number) => (ratio >= 10 ? String(Math.round(ratio)) : String(Number(ratio.toFixed(1))))
 
 function comparisonInsights(result: TrendsResult, points: TrendsPoint[]): TrendsInsight[] {
-  const span = TREND_SPAN[result.time]
+  const span = spanOf(points)
   const words = result.keywords.map((word, index) => ({
     word, index,
     average: mean(points.map((point) => point.values[index])),

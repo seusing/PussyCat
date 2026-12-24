@@ -1,5 +1,5 @@
 {
- "_source": "trends.google.com/explore batchexecute responses captured 2026-12-09 (hl=zh-CN)",
+ "_source": "trends.google.com/explore batchexecute responses captured 2026-12-09, hot1mUs on 2026-12-24 (hl=zh-CN)",
  "single5y": {
   "query": {
    "keywords": [
@@ -44,6 +44,17 @@
   ],
   "regions": [
    ")]}'\n\n106\n[[\"wrb.fr\",\"qrLOJd\",\"[]\",null,null,null,\"generic\"],[\"di\",59],[\"af.httprm\",58,\"-6655834185140076045\",53]]\n25\n[[\"e\",4,null,null,142]]\n"
+  ]
+ },
+ "hot1mUs": {
+  "query": {
+   "keywords": [],
+   "geo": "US",
+   "time": "today 1-m",
+   "property": "web"
+  },
+  "related": [
+   ")]}'\n\n2179\n[[\"wrb.fr\",\"fXqlme\",\"[[[\\\"\\\",[[\\\"michael caine\\\",2050,2],[\\\"warren buffett\\\",1200,3],[\\\"clint eastwood\\\",1050,4],[\\\"bears vs bills\\\",950,1],[\\\"49ers vs chargers\\\",650,1],[\\\"chivas vs cruz azul\\\",550,1],[\\\"doomsday\\\",450,19],[\\\"avengers doomsday\\\",350,6],[\\\"christmas 2026\\\",160,7],[\\\"thanksgiving 2026\\\",130,7],[\\\"tornado watch\\\",100,1],[\\\"dicks sporting goods\\\",90,3],[\\\"macys\\\",80,7],[\\\"krillion\\\",70,10],[\\\"nfl standings\\\",70,5],[\\\"nfl games today\\\",70,3],[\\\"bath and body\\\",70,5],[\\\"bitcoin price\\\",70,2],[\\\"football games today\\\",60,2],[\\\"bills\\\",60,11],[\\\"shutterfly\\\",60,1],[\\\"steelers\\\",60,9],[\\\"uggs\\\",60,3],[\\\"ulta\\\",50,5],[\\\"lululemon\\\",50,4],[\\\"chess\\\",50,6],[\\\"premier league\\\",50,3],[\\\"coach\\\",40,13],[\\\"aerie\\\",40,2],[\\\"hollister\\\",40,2],[\\\"nfl games\\\",30,7],[\\\"nordstrom\\\",30,4],[\\\"target\\\",30,23],[\\\"real madrid\\\",30,5],[\\\"alo\\\",30,3],[\\\"victoria secret\\\",30,3],[\\\"tj maxx\\\",30,2],[\\\"nike\\\",30,13],[\\\"best buy\\\",30,10],[\\\"spotify\\\",20,8],[\\\"hunger games\\\",20,8],[\\\"liga mx\\\",20,2],[\\\"college football today\\\",20,2],[\\\"michaels\\\",20,4],[\\\"usps\\\",20,9],[\\\"old navy\\\",20,4],[\\\"packers\\\",20,7],[\\\"nordstrom rack\\\",20,2],[\\\"dollar tree\\\",20,4],[\\\"walgreens\\\",20,9]],[[\\\"weather\\\",100,10],[\\\"google\\\",61,-20],[\\\"amazon\\\",53,1],[\\\"games\\\",52,10],[\\\"nfl\\\",50,10],[\\\"youtube\\\",48,-20],[\\\"walmart\\\",39,10],[\\\"ai\\\",34,-2],[\\\"news\\\",28,-30],[\\\"reddit\\\",27,-4],[\\\"test\\\",25,-8],[\\\"target\\\",23,30],[\\\"facebook\\\",20,-10],[\\\"gmail\\\",20,-10],[\\\"doomsday\\\",19,450],[\\\"nba\\\",18,-20],[\\\"chatgpt\\\",17,-30],[\\\"costco\\\",17,1],[\\\"wordle\\\",17,-4],[\\\"weather tomorrow\\\",16,10],[\\\"translate\\\",15,-10],[\\\"instagram\\\",14,-6],[\\\"calculator\\\",13,-20],[\\\"nike\\\",13,30],[\\\"coach\\\",13,40],[\\\"netflix\\\",13,4],[\\\"bills\\\",11,60],[\\\"tiktok\\\",11,3],[\\\"home depot\\\",11,-8],[\\\"krillion\\\",10,70],[\\\"ps5\\\",10,-6],[\\\"chase\\\",10,-5],[\\\"college football\\\",10,0],[\\\"best buy\\\",10,30],[\\\"cvs\\\",10,9],[\\\"roblox\\\",9,7],[\\\"cowboys\\\",9,-20],[\\\"usps\\\",9,20],[\\\"walgreens\\\",9,20],[\\\"yahoo\\\",9,-20],[\\\"lowes\\\",9,10],[\\\"gemini\\\",9,-7],[\\\"maps\\\",9,-10],[\\\"steelers\\\",9,60],[\\\"blooket\\\",9,-20],[\\\"hunger games\\\",8,20],[\\\"eagles\\\",8,-1],[\\\"spotify\\\",8,20],[\\\"49ers\\\",8,9],[\\\"lions\\\",8,7]]]]]\",null,null,null,\"generic\"]]\n58\n[[\"di\",1035],[\"af.httprm\",1035,\"4264184399646458429\",6]]\n26\n[[\"e\",4,null,null,2277]]\n"
   ]
  }
 }
