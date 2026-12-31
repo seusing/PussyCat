@@ -65,10 +65,26 @@ export function commandTime(time: TrendsTime, today = dayOf(new Date())): string
   return time
 }
 
+/** 这段时间是不是到现在为止;去年、早就结束的自定义时间段不是。 */
+export function untilNow(time: TrendsTime, today = dayOf(new Date())): boolean {
+  const range = dayRange(commandTime(time, today))
+  return !range || range.end === today
+}
+
+/** 取图表时的时间:一周以内的一段日期换成钟点(UTC),只给日期的话一天只有一个点。 */
+export function chartTime(time: TrendsTime, today?: string): string {
+  const dates = commandTime(time, today)
+  const range = dayRange(dates)
+  if (!range || range.end >= addDays(range.start, 7)) return dates
+  const hour = (day: string) => new Date(`${day}T00:00:00`).toISOString().slice(0, 13)
+  return `${hour(range.start)} ${hour(addDays(range.end, 1))}`
+}
+
+export const isTime = (time: unknown): time is TrendsTime =>
+  typeof time === 'string' && (dayRange(time) !== null || TIME_OPTIONS.some((option) => option.value === time))
+
 /** 命令回来的一行里的时间 */
-export const isCommandTime = (time: unknown): time is string =>
-  typeof time === 'string' && (dayRange(time) !== null
-    || (time !== THIS_YEAR && time !== LAST_YEAR && TIME_OPTIONS.some((option) => option.value === time)))
+export const isCommandTime = (time: unknown): time is string => isTime(time) && time !== THIS_YEAR && time !== LAST_YEAR
 
 export function timeLabel(time: TrendsTime): string {
   const preset = [...TIME_OPTIONS, ...HOT_TIME_OPTIONS].find((option) => option.value === time)
@@ -86,7 +102,7 @@ export function timeLabel(time: TrendsTime): string {
 /**
  * 这个地区、这段时间的热词从哪来:
  * - trending:「时下流行」,突然火起来的词。只有最近 7 天;给了 from / to(秒)就再按开始时间筛。
- * - explore:探索页,搜得最多和涨得最快的词,要开 Chrome。最近 6 天以内的一段它不给(2026-12-24 实测)。
+ * - explore:搜得最多和涨得最快的词。最近 6 天以内的一段它不给(2026-12-24 实测)。
  * - none:两边都没有。
  */
 export type HotSource =

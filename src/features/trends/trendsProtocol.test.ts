@@ -1,12 +1,11 @@
 import {
-  isTrendsRunId, parseHotWords, parseKeywords, parseTrendsResult, queryLabel, sameQuery, trendsArgv, trendsErrorText, trendsRunId,
+  isTrendsRunId, parseHotWords, parseKeywords, parseQuery, parseTrendsResult, queryLabel, sameQuery, trendsArgv, trendsErrorText, trendsRunId,
   type TrendsQuery,
 } from './trendsProtocol'
 
 // 形状同命令给出的那一行(命令对真实响应的结果由 opencli-overrides/google-trends/explore.test.js 交给 parseTrendsResult 验)
 const ROW = {
   keywords: ['露营'], geo: '', time: 'today 5-y', property: 'web',
-  url: 'https://trends.google.com/explore?q=%E9%9C%B2%E8%90%A5&date=today%205-y&hl=zh-CN',
   timeline: [
     { time: 1793491200, end: 1796083200, values: [16] },
     { time: 1796083200, end: 1798761600, values: [12], partial: true },
@@ -45,10 +44,18 @@ describe('关键词和参数', () => {
     expect(isTrendsRunId('login-check:xiaohongshu:1')).toBe(false)
   })
 
-  it('「最近」标签只写出不是默认值的地区、时间和类型', () => {
-    expect(queryLabel(QUERY)).toBe('露营')
-    expect(queryLabel({ keywords: ['露营', '徒步'], geo: 'JP', time: 'today 12-m', property: 'youtube' }))
-      .toBe('露营、徒步 · 日本 · 过去 12 个月 · YouTube 搜索')
+  it('「最近」标签只写出和现在选着的不一样的地区、时间,以及网页搜索以外的类型', () => {
+    const query: TrendsQuery = { keywords: ['露营', '徒步'], geo: 'JP', time: 'today 12-m', property: 'youtube' }
+    expect(queryLabel(QUERY, { geo: '', time: 'today 5-y' })).toBe('露营')
+    expect(queryLabel(QUERY, { geo: 'US', time: 'today 5-y' })).toBe('露营 · 全球')
+    expect(queryLabel(query, { geo: 'JP', time: 'now 7-d' })).toBe('露营、徒步 · 过去 12 个月 · YouTube 搜索')
+  })
+
+  it('存过的一次查询:条件齐全才认,今年和去年也认', () => {
+    expect(parseQuery({ ...QUERY, id: 'a', time: 'this-year' })).toEqual({ ...QUERY, time: 'this-year' })
+    for (const broken of [null, 'x', { ...QUERY, keywords: [] }, { ...QUERY, geo: 1 }, { ...QUERY, time: 'today 7-d' }, { ...QUERY, property: 'maps' }]) {
+      expect(parseQuery(broken)).toBeNull()
+    }
   })
 
   it('关键词、地区、时间、类型都相同才算同一查询,关键词顺序也算', () => {
@@ -62,8 +69,7 @@ describe('parseHotWords', () => {
   const words = [{ query: 'weather', value: 100, change: 10 }]
   it('取出上升和热门两栏;一个词都没有就不认', () => {
     const row = { ...ROW, keywords: [], timeline: [], regions: [], related: [{ keyword: '', top: words, rising: [] }] }
-    expect(parseHotWords([row])).toEqual({ url: ROW.url, rising: [], top: words })
-    expect(parseHotWords([{ ...row, demo: true }])?.demo).toBe(true)
+    expect(parseHotWords([row])).toEqual({ keyword: '', rising: [], top: words })
     expect(parseHotWords([{ ...row, related: [{ keyword: '', top: [], rising: [] }] }])).toBeNull()
     expect(parseHotWords([])).toBeNull()
   })
@@ -77,10 +83,9 @@ describe('parseTrendsResult', () => {
   })
 
   it('认得命令给出的一行:最后一段带 partial,地区和相关搜索照原样', () => {
-    const result = parseTrendsResult([ROW])
+    const result = parseTrendsResult([{ ...ROW, url: 'https://trends.google.com/explore' }])
     expect(result).toEqual(ROW)
     expect(result?.timeline.at(-1)).toMatchObject({ values: [12], partial: true })
-    expect(result?.demo).toBeUndefined()
   })
 
   it('关键词、时间、类型或走势不对就整个不认', () => {
@@ -95,17 +100,15 @@ describe('parseTrendsResult', () => {
     expect(parseTrendsResult([{ ...row, timeline: [{ time: 1, end: 2, values: [1, 2] }] }])).toBeNull()
   })
 
-  it('地区和相关搜索里坏掉的条目跳过,其余照用;演示数据带着 demo', () => {
+  it('地区和相关搜索里坏掉的条目跳过,其余照用', () => {
     const row = ROW
     const result = parseTrendsResult([{
       ...row,
-      demo: true,
       regions: [{ code: 'US', name: '美国', values: [100] }, { code: 'JP', name: '日本', values: ['x'] }, null],
       related: [{ keyword: '露营', top: [{ query: '露营地', value: 100, change: 30 }, { query: '' }], rising: 'x' }, { top: [] }],
     }])
     expect(result?.regions).toEqual([{ code: 'US', name: '美国', values: [100] }])
     expect(result?.related).toEqual([{ keyword: '露营', top: [{ query: '露营地', value: 100, change: 30 }], rising: [] }])
-    expect(result?.demo).toBe(true)
   })
 })
 

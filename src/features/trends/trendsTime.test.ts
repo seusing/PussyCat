@@ -1,4 +1,4 @@
-import { addDays, commandTime, dayRange, hotSource, isCommandTime, timeLabel } from './trendsTime'
+import { addDays, chartTime, commandTime, dayRange, hotSource, isCommandTime, timeLabel, untilNow } from './trendsTime'
 
 const TODAY = '2026-12-24'
 const local = (day: string) => new Date(`${day}T00:00:00`).getTime() / 1000
@@ -18,6 +18,20 @@ describe('时间范围', () => {
     expect(isCommandTime('now 1-H')).toBe(true)
     expect(isCommandTime('this-year')).toBe(false)
     expect(isCommandTime('now 2-d')).toBe(false)
+  })
+
+  it('取图表时,一周以内的一段日期换成钟点:从第一天零点到最后一天结束(本地时间写成 UTC)', () => {
+    const hour = (day: string) => new Date(local(day) * 1000).toISOString().slice(0, 13)
+    expect(chartTime('2026-12-10 2026-12-10', TODAY)).toBe(`${hour('2026-12-10')} ${hour('2026-12-11')}`)
+    expect(chartTime('2026-12-01 2026-12-07', TODAY)).toBe(`${hour('2026-12-01')} ${hour('2026-12-08')}`)
+    expect(chartTime('2026-12-01 2026-12-08', TODAY)).toBe('2026-12-01 2026-12-08')
+    expect(chartTime('this-year', '2027-01-01')).toBe(`${hour('2027-01-01')} ${hour('2027-01-02')}`)
+    expect(chartTime('now 7-d', TODAY)).toBe('now 7-d')
+  })
+
+  it('是不是到现在为止:去年和早就结束的一段不是', () => {
+    for (const time of ['now 7-d', 'today 5-y', 'all', 'this-year', '2026-12-01 2026-12-24']) expect(untilNow(time, TODAY), time).toBe(true)
+    for (const time of ['last-year', '2026-12-01 2026-12-23']) expect(untilNow(time, TODAY), time).toBe(false)
   })
 
   it('写成字', () => {

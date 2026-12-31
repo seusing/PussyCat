@@ -34,6 +34,9 @@ export const showMain = () => invoke<void>('show_main')
 /** 在桌面爪爪上弹出右键菜单。 */
 export const openPetMenu = () => invoke<void>('pet_menu')
 
+/** 在不显示的窗口里打开一张 Google 趋势的嵌入图表,返回它取到的响应;一次只开一张,多的排队。 */
+export const loadTrendsChart = (url: string) => invoke<{ status: number; body: string }>('load_trends_chart', { url })
+
 /**
  * 把 Chrome 里「Google 趋势」的查询窗口切到最前面。命令刚报告被挡住时,窗口标题可能还没换成查询页,
  * 隔半秒再找,最多找 4 次。

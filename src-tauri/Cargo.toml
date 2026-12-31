@@ -40,8 +40,12 @@ tauri-plugin-opener = "~2.5"
 # Job Object 进程连坐(spec §5 通道 1)。版本对齐 tauri 依赖树里已有的 windows 0.61,
 # 免得同一个大 crate 编两份。
 [target.'cfg(windows)'.dependencies]
+# 「Google 趋势」:读隐藏窗口收到的图表数据(trends_chart.rs)。版本跟着 tauri 用的那份。
+webview2-com = "0.38"
 windows = { version = "0.61", features = [
   "Win32_Foundation",
+  # IStream:图表数据的正文(trends_chart.rs)
+  "Win32_System_Com",
   "Win32_System_JobObjects",
   "Win32_System_Threading",
   # CreateJobObjectW 的签名带 SECURITY_ATTRIBUTES,windows-rs 把它 gate 在 Win32_Security 后面。

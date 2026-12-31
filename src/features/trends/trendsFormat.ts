@@ -1,6 +1,6 @@
-import { BREAKOUT, type TrendsPoint } from './trendsProtocol'
+import { BREAKOUT, type TrendsPoint, type TrendsValues } from './trendsProtocol'
 
-/** 走势一个点代表多长:过去 7 天以内按几分钟到一小时,过去 30 / 90 天按天,过去 12 个月按周,过去 5 年和 2004 年至今按月。 */
+/** 走势一个点代表多长:过去 7 天以内按几分钟到一小时,过去 30 / 90 天按天,过去 12 个月和 5 年按周,2004 年至今按月。 */
 export type Granularity = 'time' | 'day' | 'week' | 'month'
 
 const DAY_SECONDS = 86_400
@@ -19,11 +19,12 @@ const parts = (seconds: number) => {
   return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() }
 }
 
+const clockOf = (date: Date) => `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+
 /** 本地时间:12月24日 17:40 */
 export function momentLabel(ms: number): string {
   const date = new Date(ms)
-  const clock = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
-  return `${date.getMonth() + 1}月${date.getDate()}日 ${clock}`
+  return `${date.getMonth() + 1}月${date.getDate()}日 ${clockOf(date)}`
 }
 
 /** 结论里说的时间:2026年11月 / 2026年11月29日那周 / 2026年11月29日 / 11月29日 15:00(本地时间)。 */
@@ -44,13 +45,32 @@ export function pointRangeLabel(point: TrendsPoint, granularity: Granularity): s
   return `${head}–${last.month}月${last.day}日`
 }
 
+/** 卡片上的最高点:一天以内写钟点,更早加上几号;一天或更长一个点的写日期。 */
+export function formatPeak(point: TrendsPoint, granularity: Granularity, now = Date.now()): string {
+  if (granularity === 'time') {
+    const date = new Date(point.time * 1000)
+    return now - date.getTime() < 24 * HOUR_MS ? clockOf(date) : `${date.getDate()}日 ${clockOf(date)}`
+  }
+  const { year, month, day } = parts(point.time)
+  return granularity === 'day' ? `${month}月${day}日` : `${year}年${month}月`
+}
+
+/** 一个点上的热度或一个地区里的占比,写法和 Google 一样。 */
+export const valueAt = ({ values, low }: TrendsValues, index: number) => (low?.[index] ? '<1' : String(values[index]))
+
+/** 一段时间的平均热度 */
+export const formatHeat = (heat: number) => (heat < 0.5 ? '<1' : String(Math.round(heat)))
+
 /** 变化比例写成 +35% / −28% / 0%。 */
 export function formatPercent(ratio: number): string {
   const percent = Math.round(ratio * 100)
-  if (percent > 0) return `+${percent}%`
+  if (percent > 0) return `+${percent.toLocaleString('zh-CN')}%`
   if (percent < 0) return `−${-percent}%`
   return '0%'
 }
+
+/** 占比写成 43%,不到 1% 的写 <1%。 */
+export const formatShare = (ratio: number) => (ratio < 0.01 ? '<1%' : `${Math.round(ratio * 100)}%`)
 
 /** 相关搜索「上升」一栏的涨幅:达到 BREAKOUT 写「暴增」。 */
 export function formatRise(change: number): string {

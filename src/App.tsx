@@ -9,7 +9,7 @@ import { AcknowledgeDialog } from './features/config/AcknowledgeDialog'
 import { useAppStore, isTerminal, activeRunCount, commandTabs, MANUAL_RUN_CONCURRENCY } from './store/appStore'
 import { buildArgv } from './data/command'
 import { createMockHost } from './host/mockHost'
-import { demoTrending } from './host/mockTrends'
+import { demoCharts, demoTrending } from './host/mockTrends'
 import { snapshotCatalogSource, type CatalogSource } from './host'
 import { validate } from './features/config/validation'
 import { LoginStatusPanel } from './features/login/LoginStatusPanel'
@@ -19,6 +19,7 @@ import { VkTaskDetailSidebar } from './features/vk/VkTaskDetailSidebar'
 import { InspirationPanel } from './features/inspiration/InspirationPanel'
 import { AgentPanel } from './features/agent/AgentPanel'
 import { TrendsPanel } from './features/trends/TrendsPanel'
+import { useCharts } from './features/trends/chartsStore'
 import { useTrends } from './features/trends/trendsStore'
 import { isTrendsRunId } from './features/trends/trendsProtocol'
 import { fetchTrending } from './features/trends/trending'
@@ -161,6 +162,7 @@ export default function App({
   useEffect(() => { useAppStore.getState().hydratePreferences() }, [])
   useEffect(() => {
     useTrends.getState().bindHost(host, mode === 'connected' ? (geo, hours) => fetchTrending(baseUrl, geo, hours) : demoTrending)
+    if (mode === 'demo') useCharts.getState().bindSource(demoCharts, true)
   }, [host, mode, baseUrl])
 
   useEffect(() => {

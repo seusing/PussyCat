@@ -1,11 +1,11 @@
 import { formatPercent, formatRise, granularityOf, pointLabel, type Granularity } from './trendsFormat'
 import type { TrendsPoint, TrendsResult } from './trendsProtocol'
-import { dayOf, dayRange } from './trendsTime'
+import { untilNow, type TrendsTime } from './trendsTime'
 
-/** 结论里的一行;keyword 是这一行说的是第几个词(比较多个词时在行首标上它的颜色)。 */
-export type TrendsInsight = { id: string; text: string; keyword?: number }
+/** 结论里的一行 */
+export type TrendsInsight = { id: string; text: string }
 
-type Span = { days?: number; months?: number; label: string }
+export type Span = { days?: number; months?: number; label: string }
 
 // 走势:最近一段的平均值和紧挨着的前一段比,按整条走势有多少天取
 const TREND_SPANS: ReadonlyArray<{ within: number; span: Span }> = [
@@ -19,32 +19,30 @@ const TREND_SPANS: ReadonlyArray<{ within: number; span: Span }> = [
   { within: Infinity, span: { months: 12, label: '12 个月' } },
 ]
 
-/** 一天一个点的走势至少拿 7 天比:只比一两个点,高低多半是星期几不同。 */
-function spanOf(points: TrendsPoint[]): Span {
+/** 这条走势拿多长的一段比。一天一个点的至少拿 7 天比:只比一两个点,高低多半是星期几不同。 */
+export function spanOf(points: TrendsPoint[]): Span {
   const days = (points[points.length - 1].end - points[0].time) / 86_400
   const length = granularityOf(points) === 'time' ? days : Math.max(days, 15)
   return TREND_SPANS.find((item) => length <= item.within)!.span
 }
 
-/** 自定义的一段早就结束了时,说「最后」而不是「最近」。 */
-function latestWord(result: TrendsResult): string {
-  const range = dayRange(result.time)
-  return !range || range.end === dayOf(new Date()) ? '最近' : '最后'
-}
+/** 这段时间早就结束了时,说「最后」而不是「最近」。 */
+export const latestWord = (time: TrendsTime) => (untilNow(time) ? '最近' : '最后')
 
 const RISING = 0.2
-// 平均热度低于 1 算几乎没人搜(热度是 0–100 的整数)
-const QUIET = 1
+// 热度是 0–100 的整数,不到 1 的不知道具体多少:两段都不到 QUIET 时看不出涨跌,从不到 1 涨到 NEW 以上算新出现
+const QUIET = 2
+const NEW = 5
 const SEASON_RATIO = 1.3
 const SEASON_YEARS = 3
 const SPIKE_RATIO = 3
 const SPIKE_FOLLOW = 8
 const SAME_RATIO = 1.1
 
-type Trend =
-  | { kind: 'up' | 'down' | 'flat'; change: number }
-  | { kind: 'new'; recent: number }
-  | { kind: 'quiet' }
+/** recent:最近一段的平均热度;change:比前一段涨跌多少;new 是前一段的热度几乎为零,quiet 是两段都几乎为零。 */
+export type Trend =
+  | { kind: 'up' | 'down' | 'flat'; recent: number; change: number }
+  | { kind: 'new' | 'quiet'; recent: number }
 
 const mean = (values: number[]) => (values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0)
 
@@ -60,7 +58,8 @@ function shiftBack(seconds: number, span: Span, times: number): number {
   return Date.UTC(date.getUTCFullYear(), date.getUTCMonth() - (span.months ?? 0) * times, date.getUTCDate()) / 1000
 }
 
-function trendOf(points: TrendsPoint[], index: number, span: Span): Trend | null {
+/** 第 index 个词最近一段和紧挨着的前一段比。数据不够长就不比(null)。 */
+export function trendOf(points: TrendsPoint[], index: number, span: Span): Trend | null {
   const end = points[points.length - 1].end
   const recentStart = shiftBack(end, span, 1)
   const previousStart = shiftBack(end, span, 2)
@@ -70,11 +69,28 @@ function trendOf(points: TrendsPoint[], index: number, span: Span): Trend | null
   if (!recent.length || previous.length < recent.length / 2) return null
   const now = mean(recent)
   const before = mean(previous)
-  if (now < QUIET && before < QUIET) return { kind: 'quiet' }
-  if (before < QUIET) return { kind: 'new', recent: now }
-  const change = (now - before) / before
-  return { kind: change >= RISING ? 'up' : change <= -RISING ? 'down' : 'flat', change }
+  if (Math.max(now, before) < QUIET) return { kind: 'quiet', recent: now }
+  if (before < 1 && now >= NEW) return { kind: 'new', recent: now }
+  const base = Math.max(before, 1)
+  const change = (now - base) / base
+  return { kind: change >= RISING ? 'up' : change <= -RISING ? 'down' : 'flat', recent: now, change }
 }
+
+const hasData = (points: TrendsPoint[], index: number) => points.some((point) => point.values[index] > 0 || point.low?.[index])
+
+/** 卡片上的几个数:最近一段和前一段比、最高点、平时的热度。span 不给就按曲线有多长取。没有数据返回 null。 */
+export function curveStats(points: TrendsPoint[], index = 0, span?: Span) {
+  if (!hasData(points, index)) return null
+  const compared = span ?? spanOf(points)
+  return {
+    span: compared,
+    trend: trendOf(points, index, compared),
+    peak: points.reduce((best, point) => (point.values[index] >= best.values[index] ? point : best)),
+    granularity: granularityOf(points),
+    usual: Math.round(median(points.map((point) => point.values[index]))),
+  }
+}
+export type CurveStats = NonNullable<ReturnType<typeof curveStats>>
 
 function trendText(word: string, trend: Trend, span: Span, latest: string): string {
   const compare = `${latest} ${span.label}比前 ${span.label}`
@@ -82,13 +98,28 @@ function trendText(word: string, trend: Trend, span: Span, latest: string): stri
     case 'up': return `「${word}」在涨：${compare} ${formatPercent(trend.change)}`
     case 'down': return `「${word}」在跌：${compare} ${formatPercent(trend.change)}`
     case 'flat': return `「${word}」平稳：${compare} ${formatPercent(trend.change)}`
-    case 'new': return `「${word}」是新出现的：前 ${span.label}几乎没人搜`
-    case 'quiet': return `「${word}」${latest} ${span.label}几乎没人搜`
+    case 'new': return `「${word}」是新出现的：前 ${span.label}的热度几乎为零`
+    case 'quiet': return `「${word}」${latest} ${span.label}的热度几乎为零`
   }
 }
 
 const monthOf = (point: TrendsPoint) => new Date(point.time * 1000).getUTCMonth()
 const nearMonth = (a: number, b: number) => Math.min((a - b + 12) % 12, (b - a + 12) % 12) <= 1
+
+/** 按周的走势合成按月的:一周算在它开始的那个月。 */
+function byMonth(points: TrendsPoint[]): TrendsPoint[] {
+  const months = new Map<number, TrendsPoint[]>()
+  for (const point of points) {
+    const date = new Date(point.time * 1000)
+    const start = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1) / 1000
+    months.set(start, [...(months.get(start) ?? []), point])
+  }
+  return [...months].map(([time, weeks]) => ({
+    time,
+    end: weeks[weeks.length - 1].end,
+    values: weeks[0].values.map((_, index) => mean(weeks.map((week) => week.values[index]))),
+  }))
+}
 
 /** 每年最热的月份(0–11);至少 3 个整年、最热的月平均到总平均的 1.3 倍、且至少 3 年的最高点落在它前后 1 个月内。 */
 function seasonOf(points: TrendsPoint[], index: number): number | null {
@@ -128,35 +159,36 @@ function spikeOf(points: TrendsPoint[], index: number): { at: number; recent: bo
 
 function wordInsights(word: string, index: number, points: TrendsPoint[], result: TrendsResult, granularity: Granularity, single: boolean): TrendsInsight[] {
   const id = (name: string) => `${name}-${index}`
-  if (points.every((point) => point.values[index] === 0)) {
-    return [{ id: id('none'), keyword: index, text: `「${word}」搜的人太少，Google 没有数据` }]
-  }
+  if (!hasData(points, index)) return [{ id: id('none'), text: `「${word}」搜的人太少，Google 没有数据` }]
+  // 比较多个词时,每个词的走势在图下面它自己的卡片上
+  if (!single) return points.every((point) => point.values[index] < QUIET) ? [{ id: id('low'), text: `「${word}」和别的词比，热度几乎为零` }] : []
   const lines: TrendsInsight[] = []
   const span = spanOf(points)
-  const latest = latestWord(result)
+  const latest = latestWord(result.time)
   const trend = trendOf(points, index, span)
-  if (trend) lines.push({ id: id('trend'), keyword: index, text: trendText(word, trend, span, latest) })
-  if (!single) return lines
+  if (trend) lines.push({ id: id('trend'), text: trendText(word, trend, span, latest) })
 
   let saidWhen = false
-  const season = granularity === 'month' ? seasonOf(points, index) : null
+  const season = granularity === 'month' ? seasonOf(points, index) : granularity === 'week' ? seasonOf(byMonth(points), index) : null
   if (season !== null) {
-    lines.push({ id: id('season'), keyword: index, text: `「${word}」每年 ${season + 1} 月前后最热` })
+    lines.push({ id: id('season'), text: `「${word}」每年 ${season + 1} 月前后最热` })
     saidWhen = true
   }
   const spike = spikeOf(points, index)
   if (spike) {
     const when = pointLabel(points[spike.at], granularity)
     lines.push({
-      id: id('spike'), keyword: index,
-      text: spike.recent ? `「${word}」${latest}突然冲高（${when}）` : `「${word}」${when}突然冲高，很快回落`,
+      id: id('spike'),
+      text: spike.recent
+        ? `「${word}」${latest}突然冲高（${when}）`
+        : `「${word}」${when}${granularity === 'time' ? ' ' : ''}突然冲高，很快回落`,
     })
     saidWhen = true
   }
   if (!saidWhen) {
     const values = points.map((point) => point.values[index])
     const at = values.lastIndexOf(Math.max(...values))
-    lines.push({ id: id('peak'), keyword: index, text: `「${word}」最高在 ${pointLabel(points[at], granularity)}` })
+    lines.push({ id: id('peak'), text: `「${word}」最高在 ${pointLabel(points[at], granularity)}` })
   }
   return lines
 }
@@ -171,7 +203,8 @@ function comparisonInsights(result: TrendsResult, points: TrendsPoint[]): Trends
     trend: trendOf(points, index, span),
   }))
   const lines: TrendsInsight[] = []
-  const ranked = words.filter((item) => item.average > 0).sort((a, b) => b.average - a.average)
+  // 平均不到 1 的算不准倍数
+  const ranked = words.filter((item) => item.average >= 1).sort((a, b) => b.average - a.average)
   const pairs = ranked.slice(1).map((item, position) => {
     const ahead = ranked[position]
     const ratio = ahead.average / item.average
@@ -190,28 +223,20 @@ function comparisonInsights(result: TrendsResult, points: TrendsPoint[]): Trends
   return lines
 }
 
-/** 按规则算出的结论,从上到下:比较、各词的走势和时间、地区、上升最快的相关搜索。最后一个没统计完的点不参与。 */
+/** 按规则算出的结论。一个词:走势、什么时候最热、搜得最多的地区、上升最快的相关搜索;多个词:搜索量差多少、谁涨得最快。 */
 export function trendsInsights(result: TrendsResult): TrendsInsight[] {
-  const points = result.timeline.filter((point) => !point.partial)
+  const points = result.timeline
   if (points.length === 0) return []
   const granularity = granularityOf(points)
   const single = result.keywords.length === 1
   const lines: TrendsInsight[] = single ? [] : comparisonInsights(result, points)
   result.keywords.forEach((word, index) => lines.push(...wordInsights(word, index, points, result, granularity, single)))
 
-  if (single) {
-    const top = [...result.regions].filter((region) => region.values[0] > 0)
-      .sort((a, b) => b.values[0] - a.values[0]).slice(0, 3)
-    if (top.length) lines.push({ id: 'regions', text: `搜得最多的地区：${top.map((region) => region.name).join('、')}` })
-  }
-  for (const group of result.related) {
-    const index = result.keywords.indexOf(group.keyword)
-    const rising = group.rising.slice(0, 3)
-    if (index < 0 || !rising.length) continue
-    lines.push({
-      id: `related-${index}`, keyword: index,
-      text: `「${group.keyword}」上升最快的相关搜索：${rising.map((item) => `${item.query}（${formatRise(item.change)}）`).join('、')}`,
-    })
-  }
+  if (!single) return lines
+  const top = [...result.regions].filter((region) => region.values[0] > 0)
+    .sort((a, b) => b.values[0] - a.values[0]).slice(0, 3)
+  if (top.length) lines.push({ id: 'regions', text: `搜得最多的地区：${top.map((region) => region.name).join('、')}` })
+  const rising = result.related.flatMap((group) => group.rising).slice(0, 3)
+  if (rising.length) lines.push({ id: 'related', text: `上升最快的相关搜索：${rising.map((item) => `${item.query}（${formatRise(item.change)}）`).join('、')}` })
   return lines
 }

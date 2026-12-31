@@ -136,13 +136,13 @@ describe('解析抓到的响应', () => {
         expect(PROGRESS).toEqual(TRENDS_PROGRESS);
     });
 
-    it('「Google 趋势」页原样认得这一行', () => {
+    it('「Google 趋势」页原样认得这一行,除了它用不上的 url', () => {
         for (const sample of [samples.single5y, samples.multi12mJpYoutube]) {
-            const row = trendsRow(normalizeQuery(sample.query), entriesOf(sample));
-            expect(parseTrendsResult([row])).toEqual(row);
+            const { url, ...row } = trendsRow(normalizeQuery(sample.query), entriesOf(sample));
+            expect(parseTrendsResult([{ url, ...row }])).toEqual(row);
         }
         const hot = trendsRow(normalizeQuery(samples.hot1mUs.query), entriesOf(samples.hot1mUs));
-        expect(parseHotWords([hot])).toEqual({ url: hot.url, rising: hot.related[0].rising, top: hot.related[0].top });
+        expect(parseHotWords([hot])).toEqual({ keyword: '', rising: hot.related[0].rising, top: hot.related[0].top });
     });
 });
 

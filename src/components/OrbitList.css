@@ -1,0 +1,83 @@
+/*! 词转盘,移植自 Rare UI 的 Orbit list(https://rareui.com/components/orbitlist),版权说明见 OrbitList.tsx */
+
+.orbit {
+  --orbit-accent: #fc4c01;
+  --orbit-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 16px;
+  color: var(--color-fg);
+  cursor: grab;
+  font-size: 32px;
+  letter-spacing: -0.01em;
+  touch-action: pan-x;
+  user-select: none;
+}
+.orbit:active { cursor: grabbing; }
+.orbit:has(.orbit-wheel:focus-visible) { box-shadow: 0 0 0 2px var(--color-accent); }
+.orbit-filter { position: absolute; width: 0; height: 0; }
+
+.orbit-wheel {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  outline: none;
+  mask-image: linear-gradient(to bottom, transparent, #000 22%, #000 78%, transparent);
+  transition: opacity 250ms ease;
+}
+
+.orbit-row {
+  position: absolute;
+  top: calc(50% - var(--orbit-row) / 2);
+  display: flex;
+  height: var(--orbit-row);
+  align-items: center;
+  transform-origin: 0 50%;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.orbit-tick,
+.orbit-tick-minor { position: absolute; height: 1.6px; border-radius: 999px; background: currentColor; }
+.orbit-tick { opacity: .28; transition: width 700ms var(--orbit-ease), opacity 700ms var(--orbit-ease), background-color 700ms var(--orbit-ease); }
+.orbit-tick-minor { opacity: .15; }
+.orbit-label {
+  overflow: hidden;
+  max-width: 14em;
+  opacity: .36;
+  text-overflow: ellipsis;
+  transition: transform 700ms var(--orbit-ease), opacity 700ms var(--orbit-ease);
+}
+.orbit-row:hover .orbit-label { opacity: .7; }
+.orbit-meta {
+  margin-left: .6em;
+  color: var(--orbit-accent);
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  transition: transform 700ms var(--orbit-ease), opacity 200ms ease-out;
+}
+.orbit-row[data-active] .orbit-tick { background: var(--orbit-accent); opacity: 1; }
+.orbit-row[data-active] .orbit-label { opacity: 1; }
+.orbit-row[data-active] .orbit-meta { opacity: .85; transition: transform 700ms var(--orbit-ease), opacity 500ms ease-out 250ms; }
+/* 转得快时字糊开会变淡,提亮一点才看得见 */
+.orbit[data-fast] .orbit-label { opacity: .75; transition: none; }
+
+.orbit-pointer {
+  position: absolute;
+  top: 50%;
+  border: 0;
+  background: transparent;
+  padding: 12px;
+  /* 三角形的左边对着 left,绕着它的左边歪 */
+  margin: -21.6px 0 0 -12px;
+  transform-origin: 12px 50%;
+}
+.orbit-pointer svg { display: block; fill: var(--orbit-accent); stroke: var(--orbit-accent); stroke-linejoin: round; stroke-width: 1.2; transition: transform 200ms var(--orbit-ease); }
+.orbit-pointer:hover:not(:disabled) svg { transform: scale(1.18); }
+.orbit-pointer:focus-visible { border-radius: 8px; outline: 2px solid var(--color-accent); outline-offset: -4px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .orbit-tick,
+  .orbit-label,
+  .orbit-meta { transition: none !important; }
+}

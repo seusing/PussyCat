@@ -1,27 +1,23 @@
 import { create } from 'zustand'
 import type { DoneEvent, HostBridge, OutputEvent } from '../../host/types'
+import { useCharts } from './chartsStore'
 import {
-  TRENDS_COMMAND, TRENDS_PROGRESS, parseHotWords, parseTrendsResult, sameQuery, trendsArgv, trendsErrorText, trendsRunId,
-  type HotWords, type TrendsQuery, type TrendsResult,
+  TRENDS_COMMAND, TRENDS_PROGRESS, parseHotWords, parseQuery, parseTrendsResult, sameQuery, trendsArgv, trendsErrorText, trendsRunId,
+  type TrendsQuery,
 } from './trendsProtocol'
 import { ALL_CATEGORIES, type LoadTrending, type TrendingWord } from './trending'
 import type { TrendsTime } from './trendsTime'
 
 /** 「最近」留几次查询 */
 export const RECENT_LIMIT = 10
-/** 探索页的热词榜留几份:每查一份都要开一次 Chrome,看过的不用重查 */
-export const HOT_LIMIT = 12
 /** 「时下流行」的榜这么久以内不重取 */
 export const TRENDING_FRESH_MS = 10 * 60 * 1000
 const STORAGE_KEY = 'zhuazhua:trends:v1'
 const UNREADABLE = 'Google 趋势：返回的数据看不懂，需要更新爪爪'
 
-/** 一次查完的结果;id 是那次运行的 run id。 */
-export type TrendsEntry = { id: string; at: number; result: TrendsResult }
-/** 首页选的地区、时间和分类 */
+export type TrendsTab = 'search' | 'overview'
+/** 看热词时选的地区、时间和分类 */
 export type HomeChoice = { geo: string; time: TrendsTime; category: number }
-/** 一份探索页热词榜;geo 和 time 是查的时候首页选的 */
-export type HotEntry = HotWords & { at: number; geo: string; time: TrendsTime }
 export type TrendingEntry = { at: number; words: TrendingWord[] }
 export type TrendsFailure = { text: string; detail?: string; query: TrendsQuery }
 
@@ -32,19 +28,18 @@ type TrendsState = {
   host: HostBridge | null
   loadTrending: LoadTrending | null
   queryWindow: TrendsQueryWindow | null
-  /** 最近的查询,新的在前 */
-  recent: TrendsEntry[]
-  /** 正在看的那次;null 是首页(热词) */
-  shownId: string | null
+  tab: TrendsTab
+  /** 一层层点开的详情,最后一个是正在看的;空的就是在看 tab 那一页 */
+  trail: TrendsQuery[]
+  /** 最近看过的详情,新的在前 */
+  recent: TrendsQuery[]
   /**
-   * 正在跑的查询;同一时间只跑一条。windowHidden:Chrome 里的查询窗口被挡住了,页面不取数据。
+   * 正在用 Chrome 查的;同一时间只跑一条。windowHidden:Chrome 里的查询窗口被挡住了,页面不取数据。
    * raised:这次已经替用户把它切到前面过(只切一次,用户又切走就只留提示)
    */
   running: { runId: string; query: TrendsQuery; startedAt: number; windowHidden?: boolean; raised?: boolean } | null
   failure: TrendsFailure | null
   home: HomeChoice
-  /** 查过的探索页热词榜,新的在前 */
-  hot: HotEntry[]
   /** 取过的「时下流行」榜,按 trendingKey */
   trending: Record<string, TrendingEntry>
   /** 正在取的「时下流行」榜 */
@@ -52,11 +47,15 @@ type TrendsState = {
   trendingFailure: { key: string; text: string } | null
   bindHost: (host: HostBridge, loadTrending?: LoadTrending) => void
   bindQueryWindow: (queryWindow: TrendsQueryWindow) => void
+  /** 切到一页,关掉点开的详情 */
+  showTab: (tab: TrendsTab) => void
+  open: (query: TrendsQuery) => void
+  /** 正在看的详情换一个条件 */
+  change: (patch: Partial<TrendsQuery>) => void
+  back: () => void
+  /** 用 Chrome 查,查到的存进 chartsStore */
   run: (query: TrendsQuery) => void
   stop: () => void
-  /** 显示「最近」里存着的结果,不重新查 */
-  show: (id: string) => void
-  showHome: () => void
   setHome: (patch: Partial<HomeChoice>) => void
   /** 取「时下流行」榜;刚取过的不重取,除非 force */
   refreshTrending: (geo: string, hours: number, force?: boolean) => Promise<void>
@@ -69,30 +68,26 @@ const DEFAULT_HOME: HomeChoice = { geo: 'US', time: 'now 7-d', category: ALL_CAT
 
 export const trendingKey = (geo: string, hours: number) => `${geo}:${hours}`
 
-type Saved = Pick<TrendsState, 'recent' | 'hot' | 'home'>
+type Saved = Pick<TrendsState, 'recent' | 'home'>
 
 function readSaved(): Saved {
-  let stored: { recent?: unknown; hot?: unknown; home?: Partial<HomeChoice> } | null = null
+  let stored: { recent?: unknown; home?: Partial<HomeChoice> } | null = null
   try {
     stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null')
   } catch {
     // 存的内容坏了就当没有
   }
-  const recent = (Array.isArray(stored?.recent) ? stored.recent : []).flatMap((item: unknown) => {
-    const entry = item as Partial<TrendsEntry> | null
-    const result = parseTrendsResult([entry?.result])
-    return result && typeof entry?.id === 'string' && typeof entry.at === 'number' ? [{ id: entry.id, at: entry.at, result }] : []
-  }).slice(0, RECENT_LIMIT)
-  return {
-    recent,
-    hot: Array.isArray(stored?.hot) ? stored.hot as HotEntry[] : [],
-    home: { ...DEFAULT_HOME, ...stored?.home },
-  }
+  const recent = (Array.isArray(stored?.recent) ? stored.recent : []).flatMap((item: { result?: unknown } | null) => {
+    // 以前存的是整份结果,条件在 result 里
+    const query = parseQuery(item?.result ?? item)
+    return query ? [query] : []
+  })
+  return { recent, home: { ...DEFAULT_HOME, ...stored?.home } }
 }
 
-function save({ recent, hot, home }: Saved) {
+function save({ recent, home }: Saved) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ recent, hot, home }))
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ recent, home }))
   } catch (error) {
     console.warn('[trends] saving failed', error)
   }
@@ -107,7 +102,10 @@ function startFailure(error: unknown): { text: string; detail?: string } {
 }
 
 function initialState() {
-  return { ...readSaved(), shownId: null, running: null, failure: null, trending: {}, trendingLoading: null, trendingFailure: null }
+  return {
+    ...readSaved(), tab: 'search' as TrendsTab, trail: [], running: null, failure: null,
+    trending: {}, trendingLoading: null, trendingFailure: null,
+  }
 }
 
 export const useTrends = create<TrendsState>((set, get) => ({
@@ -117,6 +115,21 @@ export const useTrends = create<TrendsState>((set, get) => ({
   ...initialState(),
   bindHost: (host, loadTrending) => set({ host, loadTrending: loadTrending ?? null }),
   bindQueryWindow: (queryWindow) => set({ queryWindow }),
+
+  showTab: (tab) => set({ tab, trail: [], failure: null }),
+
+  open: (query) => {
+    const recent = [query, ...get().recent.filter((item) => !sameQuery(item, query))].slice(0, RECENT_LIMIT)
+    set({ trail: [...get().trail, query], recent, failure: null })
+    save(get())
+  },
+
+  change: (patch) => {
+    const { trail } = get()
+    set({ trail: [...trail.slice(0, -1), { ...trail[trail.length - 1], ...patch }], failure: null })
+  },
+
+  back: () => set({ trail: get().trail.slice(0, -1), failure: null }),
 
   run: (query) => {
     const { host, running } = get()
@@ -136,12 +149,6 @@ export const useTrends = create<TrendsState>((set, get) => ({
       if (get().running?.runId === running.runId) set({ running: null })
     })
   },
-
-  show: (id) => {
-    if (get().recent.some((entry) => entry.id === id)) set({ shownId: id, failure: null })
-  },
-
-  showHome: () => set({ shownId: null, failure: null }),
 
   setHome: (patch) => {
     set({ home: { ...get().home, ...patch }, failure: null })
@@ -190,33 +197,16 @@ export const useTrends = create<TrendsState>((set, get) => ({
       set({ running: null, failure: { text, detail, query: running.query } })
       return
     }
-    if (running.query.keywords.length === 0) {
-      const words = parseHotWords(event.result)
-      if (!words) {
-        set({ running: null, failure: { text: UNREADABLE, query: running.query } })
-        return
-      }
-      const { geo, time } = running.query
-      const hot = [{ ...words, at: event.at, geo, time }, ...get().hot.filter((item) => item.geo !== geo || item.time !== time)].slice(0, HOT_LIMIT)
-      set({ running: null, failure: null, hot })
-      save(get())
-      return
-    }
-    const result = parseTrendsResult(event.result)
+    const words = running.query.keywords.length ? null : parseHotWords(event.result)
+    const result = words ? { timeline: [], regions: [], related: [words] } : parseTrendsResult(event.result)
     if (!result) {
       set({ running: null, failure: { text: UNREADABLE, query: running.query } })
       return
     }
-    // 同样的关键词、地区、时间和类型只留最新的一次
-    const entry: TrendsEntry = { id: event.runId, at: event.at, result }
-    const recent = [entry, ...get().recent.filter((item) => !sameQuery(item.result, result))].slice(0, RECENT_LIMIT)
-    set({ running: null, failure: null, recent, shownId: entry.id })
-    save(get())
+    set({ running: null, failure: null })
+    useCharts.getState().put(running.query, result)
   },
 }))
-
-export const selectShown = (state: Pick<TrendsState, 'recent' | 'shownId'>): TrendsEntry | null =>
-  state.recent.find((entry) => entry.id === state.shownId) ?? null
 
 /** 测试用:按 localStorage 重新读一遍,清掉运行状态。 */
 export function resetTrendsForTests(): void {

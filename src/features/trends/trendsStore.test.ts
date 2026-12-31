@@ -1,15 +1,15 @@
 import type { DoneEvent, HostBridge, RunRequest } from '../../host/types'
 import { HostRequestError } from '../../host/errors'
+import { chartKey, resetChartsForTests, useCharts } from './chartsStore'
 import type { TrendsQuery } from './trendsProtocol'
 import type { TrendingWord } from './trending'
-import { HOT_LIMIT, RECENT_LIMIT, TRENDING_FRESH_MS, resetTrendsForTests, selectShown, useTrends } from './trendsStore'
+import { RECENT_LIMIT, TRENDING_FRESH_MS, resetTrendsForTests, useTrends } from './trendsStore'
 
 const QUERY: TrendsQuery = { keywords: ['露营'], geo: '', time: 'today 5-y', property: 'web' }
 
 function rowFor(query: TrendsQuery) {
   return {
     ...query,
-    url: 'https://trends.google.com/explore',
     timeline: [{ time: 1793491200, end: 1796083200, values: query.keywords.map(() => 40) }],
     regions: [],
     related: [],
@@ -44,6 +44,43 @@ function finish(query: TrendsQuery, started: RunRequest[]) {
 beforeEach(() => {
   localStorage.clear()
   resetTrendsForTests()
+  resetChartsForTests()
+})
+
+const recentWords = () => useTrends.getState().recent.map(({ keywords }) => keywords.join(','))
+
+test('点开详情:一层层往里走,返回退一层,切标签页全关掉', () => {
+  const { open, back, showTab } = useTrends.getState()
+  open(QUERY)
+  open({ ...QUERY, keywords: ['徒步'] })
+  expect(useTrends.getState().trail.map(({ keywords }) => keywords[0])).toEqual(['露营', '徒步'])
+  back()
+  expect(useTrends.getState().trail).toEqual([QUERY])
+  showTab('overview')
+  expect(useTrends.getState()).toMatchObject({ tab: 'overview', trail: [] })
+})
+
+test('改正在看的详情的条件:只换这一层', () => {
+  const { open, change } = useTrends.getState()
+  open(QUERY)
+  open({ ...QUERY, keywords: ['徒步'] })
+  change({ time: 'now 7-d' })
+  change({ geo: 'JP' })
+  expect(useTrends.getState().trail).toEqual([QUERY, { ...QUERY, keywords: ['徒步'], geo: 'JP', time: 'now 7-d' }])
+})
+
+test('点开过的进「最近」:同一个只留一次并排到最前,最多留 10 个;重开爪爪还在,详情不恢复', () => {
+  const { open } = useTrends.getState()
+  open(QUERY)
+  open({ ...QUERY, geo: 'US' })
+  open(QUERY)
+  expect(useTrends.getState().recent).toEqual([QUERY, { ...QUERY, geo: 'US' }])
+  resetTrendsForTests()
+  expect(useTrends.getState()).toMatchObject({ recent: [QUERY, { ...QUERY, geo: 'US' }], trail: [], tab: 'search' })
+
+  for (let index = 0; index < RECENT_LIMIT + 2; index += 1) open({ ...QUERY, keywords: [`词${index}`] })
+  expect(recentWords()).toHaveLength(RECENT_LIMIT)
+  expect(recentWords()[0]).toBe(`词${RECENT_LIMIT + 1}`)
 })
 
 test('查询:run id 带 trends: 前缀,命令和参数对得上;同一时间只跑一条', () => {
@@ -64,39 +101,22 @@ test('没接宿主时不查', () => {
 })
 
 const HOT_ROW = {
-  keywords: [], geo: 'US', time: 'today 1-m', property: 'web', url: 'https://trends.google.com/explore?date=today%201-m&geo=US&hl=zh-CN',
+  keywords: [], geo: 'US', time: 'today 1-m', property: 'web',
   timeline: [], regions: [], related: [{ keyword: '', top: [{ query: 'weather', value: 100, change: 10 }], rising: [{ query: 'michael caine', value: 2, change: 2050 }] }],
 }
 
-test('查热词:不带关键词;结果按地区和时间各存一份、不进「最近」、停在首页,刷新后还在', () => {
+test('用 Chrome 查热词:不带关键词,查到的存进图表里;没拿到词算报错', () => {
   const { host, started } = fakeHost()
   useTrends.getState().bindHost(host)
-  const hot = { keywords: [], geo: 'US', time: 'today 1-m', property: 'web' } as TrendsQuery
-  const finishHot = (query: TrendsQuery) => {
-    useTrends.getState().run(query)
-    useTrends.getState().handleDone(done(started[started.length - 1].runId, { result: [HOT_ROW] }))
-  }
-  finishHot(hot)
+  const hot: TrendsQuery = { keywords: [], geo: 'US', time: 'today 1-m', property: 'web' }
+  useTrends.getState().run(hot)
   expect(started[0].argv).toEqual(['google-trends', 'explore', '--geo', 'US', '--time', 'today 1-m', '-f', 'json'])
-  finishHot(hot)
-  finishHot({ ...hot, geo: 'JP' })
-  const state = useTrends.getState()
-  expect(state.hot.map((entry) => [entry.geo, entry.time, entry.top[0].query])).toEqual([['JP', 'today 1-m', 'weather'], ['US', 'today 1-m', 'weather']])
-  expect(state.recent).toEqual([])
-  expect(selectShown(state)).toBeNull()
+  useTrends.getState().handleDone(done(started[0].runId, { result: [HOT_ROW] }))
+  expect(useTrends.getState()).toMatchObject({ running: null, failure: null, recent: [] })
+  expect(useCharts.getState().charts[chartKey({ kind: 'related', query: hot })].data).toEqual(HOT_ROW.related[0])
 
-  resetTrendsForTests()
-  expect(useTrends.getState().hot).toHaveLength(2)
-  useTrends.getState().bindHost(host)
-  for (let index = 0; index < HOT_LIMIT + 2; index += 1) finishHot({ ...hot, time: `2026-01-01 2026-02-${10 + index}` })
-  expect(useTrends.getState().hot).toHaveLength(HOT_LIMIT)
-})
-
-test('查热词没拿到词算报错', () => {
-  const { host, started } = fakeHost()
-  useTrends.getState().bindHost(host)
-  useTrends.getState().run({ ...QUERY, keywords: [] })
-  useTrends.getState().handleDone(done(started[0].runId, { result: [{ ...HOT_ROW, related: [] }] }))
+  useTrends.getState().run(hot)
+  useTrends.getState().handleDone(done(started[1].runId, { result: [{ ...HOT_ROW, related: [] }] }))
   expect(useTrends.getState().failure?.text).toBe('Google 趋势：返回的数据看不懂，需要更新爪爪')
 })
 
@@ -142,44 +162,15 @@ describe('「时下流行」榜', () => {
   })
 })
 
-test('查完写进「最近」并显示;刷新后还在,先看首页', () => {
-  const { host, started } = fakeHost()
-  useTrends.getState().bindHost(host)
-  const runId = finish(QUERY, started)
-  const state = useTrends.getState()
-  expect(state.running).toBeNull()
-  expect(state.recent.map((entry) => entry.id)).toEqual([runId])
-  expect(selectShown(state)?.result.keywords).toEqual(['露营'])
-
-  resetTrendsForTests()
-  expect(useTrends.getState().recent.map((entry) => entry.id)).toEqual([runId])
-  expect(selectShown(useTrends.getState())).toBeNull()
-})
-
-test('同一查询只留最新的一次并排到最前,最多留 10 次', () => {
+test('用 Chrome 查到的曲线、地区和相关搜索存进图表里', () => {
   const { host, started } = fakeHost()
   useTrends.getState().bindHost(host)
   finish(QUERY, started)
-  finish({ ...QUERY, geo: 'US' }, started)
-  const again = finish(QUERY, started)
-  expect(useTrends.getState().recent.map((entry) => [entry.id === again, entry.result.geo])).toEqual([[true, ''], [false, 'US']])
-
-  for (let index = 0; index < RECENT_LIMIT + 2; index += 1) finish({ ...QUERY, keywords: [`词${index}`] }, started)
-  const { recent } = useTrends.getState()
-  expect(recent).toHaveLength(RECENT_LIMIT)
-  expect(recent[0].result.keywords).toEqual([`词${RECENT_LIMIT + 1}`])
-})
-
-test('点「最近」里的一次:直接显示存着的结果,不重新查', () => {
-  const { host, started } = fakeHost()
-  useTrends.getState().bindHost(host)
-  const first = finish(QUERY, started)
-  finish({ ...QUERY, geo: 'US' }, started)
-  useTrends.getState().show(first)
-  expect(selectShown(useTrends.getState())?.id).toBe(first)
-  expect(started).toHaveLength(2)
-  useTrends.getState().show('no-such-entry')
-  expect(selectShown(useTrends.getState())?.id).toBe(first)
+  expect(useTrends.getState()).toMatchObject({ running: null, failure: null })
+  const { charts } = useCharts.getState()
+  expect(charts[chartKey({ kind: 'timeline', query: QUERY })].data).toEqual(rowFor(QUERY).timeline)
+  expect(charts[chartKey({ kind: 'regions', query: QUERY })].data).toEqual([])
+  expect(charts[chartKey({ kind: 'related', query: QUERY })].data).toEqual({ keyword: '露营', top: [], rising: [] })
 })
 
 test('报错:显示命令自己写的说明,重试时清掉;宿主认出来的报错原文放进 ⓘ', () => {
@@ -192,7 +183,6 @@ test('报错:显示命令自己写的说明,重试时清掉;宿主认出来的�
   }))
   expect(useTrends.getState().running).toBeNull()
   expect(useTrends.getState().failure).toEqual({ text: 'Google 趋势：查得太频繁，Google 暂时不给数据，隔一小时以上再试', detail: undefined, query: QUERY })
-  expect(useTrends.getState().recent).toEqual([])
   useTrends.getState().run(QUERY)
   expect(useTrends.getState().failure).toBeNull()
 
@@ -273,11 +263,13 @@ test('宿主拒绝启动:显示它的说明', async () => {
   expect(useTrends.getState().running).toBeNull()
 })
 
-test('存档坏了就当没有', () => {
-  localStorage.setItem('zhuazhua:trends:v1', '{"recent":[{"id":"a","at":1,"result":{"keywords":[]}}]}')
-  resetTrendsForTests()
-  expect(useTrends.getState().recent).toEqual([])
-  localStorage.setItem('zhuazhua:trends:v1', 'not json')
-  resetTrendsForTests()
-  expect(useTrends.getState().recent).toEqual([])
+test('存档:以前存的是整份结果,条件照样认;坏掉的跳过', () => {
+  const stored = (value: string) => {
+    localStorage.setItem('zhuazhua:trends:v1', value)
+    resetTrendsForTests()
+    return useTrends.getState().recent
+  }
+  const old = { id: 'a', at: 1, result: { ...rowFor(QUERY), url: 'https://trends.google.com/explore' } }
+  expect(stored(JSON.stringify({ recent: [old, { id: 'b', at: 1, result: { keywords: [] } }, null, { ...QUERY, geo: 'JP' }] }))).toEqual([QUERY, { ...QUERY, geo: 'JP' }])
+  expect(stored('not json')).toEqual([])
 })

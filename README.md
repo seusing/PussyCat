@@ -6,11 +6,13 @@
 
 爪爪有几处界面移植或参考了下面这些作品。移植过来的源码文件开头保留了原作者的版权和许可说明。
 
-- [Rare UI](https://rareui.com)：爪爪页的模型选择器（Model Picker）、输入框（AI Prompt Box）、灵感库笔记卡片的删除键（Delete button）。MIT + Commons Clause + Attribution，© 2026 Swami Malode。
+- [Rare UI](https://rareui.com)：爪爪页的模型选择器（Model Picker）、输入框（AI Prompt Box）、灵感库笔记卡片的删除键（Delete button）、Google 趋势的热词转盘（Orbit list）。MIT + Commons Clause + Attribution，© 2026 Swami Malode。
 - [React Bits](https://reactbits.dev)：「添加素材」里的勾选框（Spring Check）。MIT + Commons Clause，© 2026 David Haz。
 - [remocn](https://remocn.dev)：灵感库删除笔记时卡片揉成纸团的效果（Crumple Toss）。MIT，© 2026 Remocn。
 - [vocabulary](https://vocabulary.vikingz.me)：「添加素材」弹层从按钮里展开的方式（Continuity transition），以及回收站的模糊淡出（Blur）。
 - [Beautiful UI](https://www.beautifului.dev)：爪爪对话里的素材卡片（Context Cards）。MIT，© 2026 Shane Levine。
+- [Transitions.dev](https://transitions.dev)：Google 趋势顶部切换「搜索」和「概览」时滑动的药丸（Tabs sliding）。
+- [Astryx](https://astryx.atmeta.com)：Google 趋势概览和关键词详情的版式（Dashboard comparison、Dashboard 模板）。
 
 <details>
 <summary>Rare UI 许可全文</summary>

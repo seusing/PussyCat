@@ -1,5 +1,5 @@
-// 「Google 趋势」页和爪爪原生命令 google-trends/explore(opencli-overrides/google-trends/explore.js)之间的约定。
-import { DEFAULT_TIME, commandTime, isCommandTime, timeLabel, type TrendsTime } from './trendsTime'
+// 「Google 趋势」页的数据形状,以及它和爪爪原生命令 google-trends/explore(opencli-overrides/google-trends/explore.js)之间的约定。
+import { DEFAULT_TIME, commandTime, isCommandTime, isTime, timeLabel, type TrendsTime } from './trendsTime'
 
 export const TRENDS_COMMAND = 'google-trends/explore'
 const RUN_PREFIX = 'trends:'
@@ -15,24 +15,20 @@ export type TrendsProperty = 'web' | 'images' | 'news' | 'froogle' | 'youtube'
 /** 关键词是空的就是查热词 */
 export type TrendsQuery = { keywords: string[]; geo: string; time: TrendsTime; property: TrendsProperty }
 
-/** 走势上的一个点:time / end 是这一段的起止(UTC 秒),values 按关键词顺序,partial 是还没统计完的最后一段。 */
-export type TrendsPoint = { time: number; end: number; values: number[]; partial?: boolean }
+/** 按关键词顺序;low 标出哪些词的 0 其实是 Google 写的「<1」:有人搜,只是太少。 */
+export type TrendsValues = { values: number[]; low?: boolean[] }
+/** 走势上的一个点:time / end 是这一段的起止(UTC 秒),values 是热度(0–100),partial 是还没统计完的最后一段。 */
+export type TrendsPoint = TrendsValues & { time: number; end: number; partial?: boolean }
 /** 只查一个词时 values 是热度(0–100);比较多个词时是各词在这个地区所占的比例(%)。 */
-export type TrendsRegion = { code: string; name: string; values: number[] }
+export type TrendsRegion = TrendsValues & { code: string; name: string }
 /** 热门:value 是热度;上升:change 是涨幅(%),达到 BREAKOUT 是「暴增」。 */
 export type TrendsRelatedItem = { query: string; value: number; change: number }
 export type TrendsRelated = { keyword: string; top: TrendsRelatedItem[]; rising: TrendsRelatedItem[] }
 
-/** 探索页的热词榜:这段时间里涨得最快和搜得最多的词 */
-export type HotWords = { url: string; rising: TrendsRelatedItem[]; top: TrendsRelatedItem[]; demo?: boolean }
-
 export type TrendsResult = TrendsQuery & {
-  url: string
   timeline: TrendsPoint[]
   regions: TrendsRegion[]
   related: TrendsRelated[]
-  /** 演示模式造的数据 */
-  demo?: boolean
 }
 
 export const BREAKOUT = 5000
@@ -79,12 +75,12 @@ const labelOf = <T extends string>(options: ReadonlyArray<{ value: T; label: str
 export const propertyLabel = (property: TrendsProperty) => labelOf(PROPERTY_OPTIONS, property)
 export const geoLabel = (geo: string) => labelOf(GEO_OPTIONS, geo)
 
-/** 「最近」标签上的字:关键词,再加上不是默认值的地区、时间和类型。 */
-export function queryLabel(query: TrendsQuery): string {
+/** 「最近」标签上的字:关键词,再加上和现在选着的(current)不一样的地区、时间和类型。 */
+export function queryLabel(query: TrendsQuery, current: Pick<TrendsQuery, 'geo' | 'time'>): string {
   return [
     query.keywords.join('、'),
-    query.geo ? geoLabel(query.geo) : '',
-    query.time !== DEFAULT_TIME ? timeLabel(query.time) : '',
+    query.geo !== current.geo ? geoLabel(query.geo) : '',
+    query.time !== current.time ? timeLabel(query.time) : '',
     query.property !== DEFAULT_PROPERTY ? propertyLabel(query.property) : '',
   ].filter(Boolean).join(' · ')
 }
@@ -93,6 +89,15 @@ export function queryLabel(query: TrendsQuery): string {
 export function parseKeywords(text: string): string[] {
   const words = text.split(/[,，、]/).map((word) => word.trim().replace(/\s+/g, ' ')).filter(Boolean)
   return [...new Set(words)]
+}
+
+/** 存过的一次查询;不是就返回 null。 */
+export function parseQuery(value: unknown): TrendsQuery | null {
+  if (!isRecord(value)) return null
+  const { keywords, geo, time } = value
+  const property = PROPERTY_OPTIONS.find((option) => option.value === value.property)?.value
+  if (!isKeywords(keywords) || typeof geo !== 'string' || !isTime(time) || !property) return null
+  return { keywords, geo, time, property }
 }
 
 export function sameQuery(a: TrendsQuery, b: TrendsQuery): boolean {
@@ -113,6 +118,8 @@ export function trendsArgv(query: TrendsQuery): string[] {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+const isKeywords = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.length >= 1 && value.length <= MAX_KEYWORDS && value.every((word) => typeof word === 'string' && word.length > 0)
 const numbers = (value: unknown, length: number): number[] | null =>
   (Array.isArray(value) && value.length === length && value.every(isNumber) ? value : null)
 
@@ -143,12 +150,9 @@ function relatedItems(value: unknown): TrendsRelatedItem[] {
 export function parseTrendsResult(rows: unknown): TrendsResult | null {
   const row = Array.isArray(rows) ? rows[0] : undefined
   if (!isRecord(row)) return null
-  const { keywords } = row
-  if (!Array.isArray(keywords) || keywords.length < 1 || keywords.length > MAX_KEYWORDS) return null
-  if (!keywords.every((word): word is string => typeof word === 'string' && word.length > 0)) return null
-  const time = isCommandTime(row.time) ? row.time : undefined
-  const property = PROPERTY_OPTIONS.find((option) => option.value === row.property)?.value
-  if (!time || !property || typeof row.geo !== 'string' || typeof row.url !== 'string') return null
+  const query = parseQuery(row)
+  if (!query || !isCommandTime(row.time)) return null
+  const { keywords } = query
   if (!Array.isArray(row.timeline) || row.timeline.length === 0) return null
   const timeline = row.timeline.map((item) => point(item, keywords.length))
   if (timeline.some((item) => item === null)) return null
@@ -160,23 +164,19 @@ export function parseTrendsResult(rows: unknown): TrendsResult | null {
       ? [{ keyword: item.keyword, top: relatedItems(item.top), rising: relatedItems(item.rising) }]
       : []))
     : []
-  return {
-    keywords, geo: row.geo, time, property, url: row.url,
-    timeline: timeline as TrendsPoint[], regions, related,
-    ...(row.demo === true ? { demo: true } : {}),
-  }
+  return { ...query, timeline: timeline as TrendsPoint[], regions, related }
 }
 
 /** 校验查热词回来的那一行;一个词都没有就不认。 */
-export function parseHotWords(rows: unknown): HotWords | null {
+export function parseHotWords(rows: unknown): TrendsRelated | null {
   const row = Array.isArray(rows) ? rows[0] : undefined
-  if (!isRecord(row) || typeof row.url !== 'string' || !Array.isArray(row.related)) return null
+  if (!isRecord(row) || !Array.isArray(row.related)) return null
   const group: unknown = row.related[0]
   if (!isRecord(group)) return null
   const rising = relatedItems(group.rising)
   const top = relatedItems(group.top)
   if (!rising.length && !top.length) return null
-  return { url: row.url, rising, top, ...(row.demo === true ? { demo: true } : {}) }
+  return { keyword: '', rising, top }
 }
 
 // 命令自己写的中文说明(查得太频繁、页面没给数据、窗口被挡住、要人机验证……),宿主把它放在 detail 里

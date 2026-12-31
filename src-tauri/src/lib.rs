@@ -1,5 +1,6 @@
 mod background;
 mod host_supervisor;
+mod trends_chart;
 mod trends_window;
 
 use std::sync::Mutex;
@@ -343,6 +344,7 @@ pub fn run() {
         })
         .manage(HostState::default())
         .manage(background::BackgroundState::default())
+        .manage(trends_chart::TrendsChartState::default())
         .manage(trends_window::TrendsWindowState::default())
         // 主窗的关闭按钮不直接关:按记住的去向最小化到托盘、退出,或先问页面。
         .on_window_event(|window, event| {
@@ -358,6 +360,7 @@ pub fn run() {
             background::close_main,
             background::show_main,
             background::pet_menu,
+            trends_chart::load_trends_chart,
             trends_window::raise_trends_window,
             trends_window::return_from_trends_window
         ])

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { ColorType, CrosshairMode, LineSeries, LineStyle, createChart, type UTCTimestamp } from 'lightweight-charts'
-import { granularityOf, pointRangeLabel } from './trendsFormat'
-import type { TrendsPoint, TrendsResult } from './trendsProtocol'
+import { AreaSeries, ColorType, CrosshairMode, LineSeries, LineStyle, createChart, type UTCTimestamp } from 'lightweight-charts'
+import { granularityOf, pointRangeLabel, valueAt } from './trendsFormat'
+import type { TrendsPoint } from './trendsProtocol'
 
-/** 第 index 个词的颜色(TrendsPanel.css 的 --trends-series-1…5,按词的顺序固定,不随排名变)。 */
-export const seriesColor = (index: number) => `var(--trends-series-${index + 1})`
-export const keyStyle = (index: number) => ({ '--trends-key': seriesColor(index) }) as CSSProperties
+/** 第 index 个词或分类的颜色(TrendsPanel.css 的 --trends-series-1…5,按顺序固定,不随排名变);null 是「其余」的灰。 */
+export const seriesColor = (index: number | null) => (index === null ? 'var(--trends-series-rest)' : `var(--trends-series-${index + 1})`)
+export const keyStyle = (index: number | null) => ({ '--trends-key': seriesColor(index) }) as CSSProperties
 
 const TOOLTIP_WIDTH = 220
 const PARTIAL_NOTE = '还没统计完'
@@ -24,11 +24,12 @@ function readTheme(element: HTMLElement, count: number) {
 
 type Hover = { point: TrendsPoint; x: number; y: number }
 
-/** 热度曲线:每个词一条线,纵轴固定 0–100;悬停时竖线对准最近的点,提示框列出这一点上每个词的热度。 */
-export function TrendsChart({ result }: { result: TrendsResult }) {
+/** 热度曲线:每个词一条线,纵轴固定 0–100;悬停时竖线对准最近的点,提示框列出这一点上每个词的热度。area:线下面带渐淡的底色。 */
+export function TrendsChart({ keywords, points, area = false }: { keywords: string[]; points: TrendsPoint[]; area?: boolean }) {
   const hostRef = useRef<HTMLDivElement>(null)
   const [hover, setHover] = useState<Hover | null>(null)
-  const granularity = useMemo(() => granularityOf(result.timeline), [result])
+  const granularity = useMemo(() => granularityOf(points), [points])
+  const count = keywords.length
 
   useEffect(() => {
     const host = hostRef.current
@@ -36,7 +37,7 @@ export function TrendsChart({ result }: { result: TrendsResult }) {
     const axisTime = (point: TrendsPoint) =>
       (granularity === 'time' ? point.time - new Date(point.time * 1000).getTimezoneOffset() * 60 : point.time) as UTCTimestamp
     if (!host) return undefined
-    const theme = readTheme(host, result.keywords.length)
+    const theme = readTheme(host, count)
     const api = createChart(host, {
       autoSize: true,
       layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: theme.text, fontSize: 11 },
@@ -52,9 +53,9 @@ export function TrendsChart({ result }: { result: TrendsResult }) {
       handleScale: false,
       localization: { locale: 'zh-CN', dateFormat: 'yyyy-MM-dd' },
     })
-    result.keywords.forEach((_, index) => {
-      const series = api.addSeries(LineSeries, {
-        color: theme.series[index],
+    for (let index = 0; index < count; index += 1) {
+      const color = theme.series[index]
+      const options = {
         lineWidth: 2,
         priceLineVisible: false,
         lastValueVisible: false,
@@ -64,11 +65,14 @@ export function TrendsChart({ result }: { result: TrendsResult }) {
         // 热度是 0–100 的整数
         priceFormat: { type: 'price', precision: 0, minMove: 1 },
         autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }),
-      })
-      series.setData(result.timeline.map((point) => ({ time: axisTime(point), value: point.values[index] })))
-    })
+      } as const
+      const series = area
+        ? api.addSeries(AreaSeries, { ...options, lineColor: color, topColor: `${color}4d`, bottomColor: `${color}0a` })
+        : api.addSeries(LineSeries, { ...options, color })
+      series.setData(points.map((point) => ({ time: axisTime(point), value: point.values[index] })))
+    }
     api.timeScale().fitContent()
-    const byTime = new Map(result.timeline.map((point) => [axisTime(point) as number, point]))
+    const byTime = new Map(points.map((point) => [axisTime(point) as number, point]))
     api.subscribeCrosshairMove((param) => {
       const point = typeof param.time === 'number' ? byTime.get(param.time) : undefined
       setHover(point && param.point ? { point, x: param.point.x, y: param.point.y } : null)
@@ -77,7 +81,7 @@ export function TrendsChart({ result }: { result: TrendsResult }) {
       setHover(null)
       api.remove()
     }
-  }, [result, granularity])
+  }, [area, count, points, granularity])
 
   const width = hostRef.current?.clientWidth ?? 0
   const left = hover ? (hover.x + 16 + TOOLTIP_WIDTH > width ? Math.max(0, hover.x - 16 - TOOLTIP_WIDTH) : hover.x + 16) : 0
@@ -91,10 +95,10 @@ export function TrendsChart({ result }: { result: TrendsResult }) {
             {pointRangeLabel(hover.point, granularity)}
             {hover.point.partial && <span>（{PARTIAL_NOTE}）</span>}
           </div>
-          {result.keywords.map((word, index) => (
+          {keywords.map((word, index) => (
             <div key={word} className="trends-tooltip-row">
               <i className="trends-line-key" style={keyStyle(index)} aria-hidden="true" />
-              <strong>{hover.point.values[index]}</strong>
+              <strong>{valueAt(hover.point, index)}</strong>
               <span>{word}</span>
             </div>
           ))}
@@ -105,27 +109,38 @@ export function TrendsChart({ result }: { result: TrendsResult }) {
 }
 
 /** 同一份走势的表格,新的在上。 */
-export function TrendsTable({ result }: { result: TrendsResult }) {
-  const granularity = granularityOf(result.timeline)
-  const rows = [...result.timeline].reverse()
+export function TrendsTable({ keywords, points }: { keywords: string[]; points: TrendsPoint[] }) {
+  const granularity = granularityOf(points)
+  const rows = [...points].reverse()
   return (
     <div className="trends-table-scroll">
       <table className="trends-table">
         <thead>
           <tr>
             <th scope="col">时间</th>
-            {result.keywords.map((word) => <th key={word} scope="col">{word}</th>)}
+            {keywords.map((word) => <th key={word} scope="col">{word}</th>)}
           </tr>
         </thead>
         <tbody>
           {rows.map((point) => (
             <tr key={point.time}>
               <th scope="row">{pointRangeLabel(point, granularity)}{point.partial && <span>（{PARTIAL_NOTE}）</span>}</th>
-              {point.values.map((value, index) => <td key={result.keywords[index]}>{value}</td>)}
+              {keywords.map((word, index) => <td key={word}>{valueAt(point, index)}</td>)}
             </tr>
           ))}
         </tbody>
       </table>
     </div>
+  )
+}
+
+/** 多个词时,哪个颜色是哪个词。 */
+export function TrendsLegend({ keywords }: { keywords: string[] }) {
+  return (
+    <ul className="trends-legend" aria-label="图例">
+      {keywords.map((word, index) => (
+        <li key={word}><i className="trends-line-key" style={keyStyle(index)} aria-hidden="true" />{word}</li>
+      ))}
+    </ul>
   )
 }
